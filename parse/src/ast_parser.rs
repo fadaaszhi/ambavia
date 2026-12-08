@@ -682,6 +682,9 @@ fn parse_expression(tokens: &mut Tokens, min_bp: u8) -> Result<Expression, Strin
                         "x" => unary(OpName::PointX, left),
                         "y" => unary(OpName::PointY, left),
                         "z" => unary(OpName::PointZ, left),
+                        "r" => unary(OpName::ColorR, left),
+                        "g" => unary(OpName::ColorG, left),
+                        "b" => unary(OpName::ColorB, left),
                         _ => {
                             let mut args = vec![left];
                             if tokens.peek() == &Token::LParen {
@@ -1877,6 +1880,37 @@ mod tests {
                     unary(PointY, Id("p".into())),
                 ),
                 unary(PointZ, Id("p".into()))
+            ))
+        );
+        assert_eq!(tokens.next(), &T::EndOfInput);
+    }
+
+    #[test]
+    fn color_coordinate_access() {
+        let tokens = [
+            T::IdentFrag("c".into()),
+            T::Dot,
+            T::IdentFrag("r".into()),
+            T::Plus,
+            T::IdentFrag("c".into()),
+            T::Dot,
+            T::IdentFrag("g".into()),
+            T::Plus,
+            T::IdentFrag("c".into()),
+            T::Dot,
+            T::IdentFrag("b".into()),
+        ];
+        let mut tokens = Tokens::new(&tokens, T::EndOfInput);
+        assert_eq!(
+            parse_expression(&mut tokens, 0),
+            Ok(binary(
+                Add,
+                binary(
+                    Add,
+                    unary(ColorR, Id("c".into())),
+                    unary(ColorG, Id("c".into())),
+                ),
+                unary(ColorB, Id("c".into()))
             ))
         );
         assert_eq!(tokens.next(), &T::EndOfInput);

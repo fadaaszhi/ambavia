@@ -73,6 +73,9 @@ pub enum Instruction {
     Point3X,
     Point3Y,
     Point3Z,
+    ColorR,
+    ColorG,
+    ColorB,
     Hypot2,
     Hypot3,
     Sqrt,
@@ -721,17 +724,17 @@ impl<'a, 'i> Vm<'a, 'i> {
                     let _x = self.pop().number();
                     self.push(y);
                 }
-                Instruction::Point3X => {
+                Instruction::Point3X | Instruction::ColorR => {
                     let _z = self.pop().number();
                     let _y = self.pop().number();
                 }
-                Instruction::Point3Y => {
+                Instruction::Point3Y | Instruction::ColorG => {
                     let _z = self.pop().number();
                     let y = self.pop().number();
                     let _x = self.pop().number();
                     self.push(y);
                 }
-                Instruction::Point3Z => {
+                Instruction::Point3Z | Instruction::ColorB => {
                     let z = self.pop().number();
                     let _y = self.pop().number();
                     let _x = self.pop().number();

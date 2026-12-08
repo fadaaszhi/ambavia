@@ -59,6 +59,9 @@ pub enum OpName {
     PointX,
     PointY,
     PointZ,
+    ColorR,
+    ColorG,
+    ColorB,
     //
     Add,
     Sub,
@@ -148,6 +151,9 @@ declare_ops! {
         Point3X(P3) -> N,
         Point3Y(P3) -> N,
         Point3Z(P3) -> N,
+        ColorR(C) -> N,
+        ColorG(C) -> N,
+        ColorB(C) -> N,
 
         // binary
         AddNumber(N, N) -> N,
@@ -294,6 +300,9 @@ impl OpName {
             OpName::PointX => &[Point2X, Point3X],
             OpName::PointY => &[Point2Y, Point3Y],
             OpName::PointZ => &[Point3Z],
+            OpName::ColorR => &[ColorR],
+            OpName::ColorG => &[ColorG],
+            OpName::ColorB => &[ColorB],
             OpName::Add => &[AddNumber, AddPoint2, AddPoint3],
             OpName::Sub => &[SubNumber, SubPoint2, SubPoint3],
             OpName::Mul => &[MulNumber, MulNumberPoint2, MulNumberPoint3],
@@ -598,6 +607,9 @@ impl OpName {
             OpName::PointX => ".x",
             OpName::PointY => ".y",
             OpName::PointZ => ".z",
+            OpName::ColorR => ".r",
+            OpName::ColorG => ".g",
+            OpName::ColorB => ".b",
             OpName::Add => "add",
             OpName::Sub => "subtract",
             OpName::Mul => "multiply",
@@ -675,8 +687,14 @@ impl Display for OpError {
                 OpName::Neg => write!(f, "cannot negate {}", a[0]),
                 OpName::Sqrt => write!(f, "cannot take the square root of {}", a[0]),
                 OpName::Norm => write!(f, "cannot take the absolute value of {}", a[0]),
-                OpName::PointX => write!(f, "cannot access coordinate '.x' of {}", a[0]),
-                OpName::PointY => write!(f, "cannot access coordinate '.y' of {}", a[0]),
+                OpName::PointX
+                | OpName::PointY
+                | OpName::PointZ
+                | OpName::ColorR
+                | OpName::ColorG
+                | OpName::ColorB => {
+                    write!(f, "cannot access coordinate '{}' of {}", op.to_str(), a[0])
+                }
                 OpName::Add => write!(f, "cannot add {} and {}", a[0], a[1]),
                 OpName::Sub => write!(f, "cannot subtract {1} from {0}", a[0], a[1]),
                 OpName::Cross

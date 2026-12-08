@@ -403,6 +403,9 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                         Op::Point3X => builder.instr1(Point3X, arg()),
                         Op::Point3Y => builder.instr1(Point3Y, arg()),
                         Op::Point3Z => builder.instr1(Point3Z, arg()),
+                        Op::ColorR => builder.instr1(ColorR, arg()),
+                        Op::ColorG => builder.instr1(ColorG, arg()),
+                        Op::ColorB => builder.instr1(ColorB, arg()),
                         Op::FilterNumberList
                         | Op::FilterPoint2List
                         | Op::FilterPoint3List

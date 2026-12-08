@@ -332,6 +332,7 @@ const NAN: f64 = f64::NAN;
 #[case(r"\{1=2:a,(3,4)\}\with a=[]", [(0, 0); 0])]
 #[case(r"(1,2)([])", [(0, 0); 0])]
 #[case(r"i+1\for i=[1...3]", [2, 3, 4])]
+#[case(r"[c.r,c.g,c.b]\with c=\rgb(0/0,260,3.4)", &[NAN, 255.0, 3.4])]
 fn expression_eq(#[case] expression: &str, #[case] expected: impl Into<Value>) {
     assert_expression_eq(expression, expected.into());
 }

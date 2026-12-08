@@ -157,14 +157,6 @@ pub fn apply_slider(mut value: f64, min: f64, max: f64, step: f64) -> f64 {
     value
 }
 
-pub fn normalize_color_component(x: f64) -> f64 {
-    if x.is_nan() {
-        0.0
-    } else {
-        (round(x) / 255.0).clamp(0.0, 1.0)
-    }
-}
-
 pub fn build_list_range(before_ellipsis: &[f64], after_ellipsis: &[f64]) -> Option<Vec<f64>> {
     if before_ellipsis.iter().any(|x| !x.is_finite())
         || after_ellipsis.iter().any(|x| !x.is_finite())

@@ -1378,9 +1378,9 @@ impl<'a, 'i> Vm<'a, 'i> {
                     let b = self.pop().number();
                     let g = self.pop().number();
                     let r = self.pop().number();
-                    self.push(math::normalize_color_component(r));
-                    self.push(math::normalize_color_component(g));
-                    self.push(math::normalize_color_component(b));
+                    self.push(r.clamp(0.0, 255.0));
+                    self.push(g.clamp(0.0, 255.0));
+                    self.push(b.clamp(0.0, 255.0));
                 }
                 Instruction::Hsv => {
                     let v = self.pop().number().clamp(0.0, 1.0);
@@ -1396,7 +1396,7 @@ impl<'a, 'i> Vm<'a, 'i> {
                         let f = |n: f64| {
                             let k = (n + h / 60.0).rem_euclid(6.0);
                             let x = v - v * s * k.min(4.0 - k).clamp(0.0, 1.0);
-                            math::normalize_color_component(255.0 * x)
+                            x.clamp(0.0, 1.0) * 255.0
                         };
                         self.push(f(5.0));
                         self.push(f(3.0));

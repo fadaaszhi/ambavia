@@ -1861,12 +1861,9 @@ fn color_to_latex(nodes: &mut Vec<latex_tree::Node>, r: f64, g: f64, b: f64) {
     use latex_tree::Node::Char as C;
     // Not using DelimitedGroup because that increases the height compared to Char('(')
     nodes.extend([C('r'), C('g'), C('b'), C('(')]);
-    let f = |nodes: &mut _, x: f64| {
-        number_to_latex(
-            nodes,
-            math::round(x.if_finite_else(0.0).clamp(0.0, 1.0) * 255.0),
-        )
-    };
+    let p = 10.0; // one decimal place
+    let f =
+        |nodes: &mut _, x: f64| number_to_latex(nodes, math::round(x.clamp(0.0, 255.0) * p) / p);
     f(nodes, r);
     nodes.push(C(','));
     f(nodes, g);
@@ -5329,6 +5326,7 @@ impl ExpressionList {
                             let Some(pi) = index else {
                                 break 'color Property::Single(default);
                             };
+                            let f = |x: f64| (x.if_finite_else(0.0) / 255.0).clamp(0.0, 1.0) as f32;
                             let Some(value) = analysis.properties[pi].as_ref().ok().and_then(
                                 |(id, ty)| match *ty {
                                     Type::Color => {
@@ -5336,7 +5334,7 @@ impl ExpressionList {
                                         let r = vm.vars[v + 0.into()].clone().number();
                                         let g = vm.vars[v + 1.into()].clone().number();
                                         let b = vm.vars[v + 2.into()].clone().number();
-                                        Some(Property::Single([r as f32, g as f32, b as f32, 1.0]))
+                                        Some(Property::Single([f(r), f(g), f(b), 1.0]))
                                     }
                                     Type::ColorList => Some(Property::List(
                                         vm.vars[var_indices[id]]
@@ -5344,7 +5342,7 @@ impl ExpressionList {
                                             .list()
                                             .borrow()
                                             .chunks(3)
-                                            .map(|c| [c[0] as f32, c[1] as f32, c[2] as f32, 1.0])
+                                            .map(|c| [f(c[0]), f(c[1]), f(c[2]), 1.0])
                                             .collect(),
                                     )),
                                     Type::EmptyList => Some(Property::List(vec![])),

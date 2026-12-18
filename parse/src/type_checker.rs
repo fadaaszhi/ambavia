@@ -112,6 +112,26 @@ impl Type {
                 | Type::EmptyList
         )
     }
+
+    pub const fn plural(self) -> &'static str {
+        match self {
+            Type::Number => "numbers",
+            Type::NumberList => "lists of numbers",
+            Type::Point2 => "points",
+            Type::Point2List => "lists of points",
+            Type::Point3 => "3D points",
+            Type::Point3List => "lists of 3D points",
+            Type::Polygon => "polygons",
+            Type::PolygonList => "lists of polygons",
+            Type::Color => "colors",
+            Type::ColorList => "lists of colors",
+            Type::Bool => "true/false values",
+            Type::BoolList => "lists of true/false values",
+            Type::RandomSeed => "random seeds",
+            Type::RandomSeedList => "lists of random seeds",
+            Type::EmptyList => "empty lists",
+        }
+    }
 }
 
 impl std::fmt::Display for Type {
@@ -446,11 +466,32 @@ impl TypeChecker {
                 operators,
             } => {
                 let operands = self.check_expressions(operands)?;
+                // Find type for this chain
+                let Some(ty) = operands
+                    .iter()
+                    .find(|o| o.ty.base() != BaseType::Empty)
+                    .map(|o| o.ty)
+                else {
+                    // all empty
+                    return empty_list(B::Bool);
+                };
+                let base = ty.base();
 
-                for w in operands.windows(2) {
-                    for o in w {
-                        if !matches!(o.ty.base(), B::Number | B::Empty) {
-                            return Err(TypeError::CannotCompare(w[0].ty, w[1].ty));
+                // Ensure all operands are of said type
+                for o in &operands {
+                    if o.ty != Type::EmptyList && o.ty.base() != base {
+                        return Err(TypeError::CannotCompareTypes(
+                            ty.as_single(),
+                            o.ty.as_single(),
+                        ));
+                    }
+                }
+
+                // Ensure only valid operators are used
+                if base != BaseType::Number {
+                    for o in operators {
+                        if *o != ComparisonOperator::Equal {
+                            return Err(TypeError::CannotCompareOperator(ty.as_single(), *o));
                         }
                     }
                 }
@@ -469,7 +510,7 @@ impl TypeChecker {
                         Expression::ChainedComparison {
                             operands: operands
                                 .iter()
-                                .map(|o| te(Type::Number, Expression::Identifier(o.id)))
+                                .map(|o| te(ty.as_single(), Expression::Identifier(o.id)))
                                 .collect(),
                             operators: operators.clone(),
                         },
@@ -1352,7 +1393,8 @@ fn find_max_id(assignments: &[nr::Assignment], max: &mut Option<usize>) {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TypeError {
-    CannotCompare(Type, Type),
+    CannotCompareTypes(Type, Type),
+    CannotCompareOperator(Type, ComparisonOperator),
     JoinMismatch(Type, Type),
     ListComprehensionNonListInput(String, Type),
     ListOfList(Type),
@@ -1370,10 +1412,26 @@ impl From<OpError> for TypeError {
     }
 }
 
+impl Display for ComparisonOperator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use std::fmt::Write;
+        f.write_char(match self {
+            ComparisonOperator::Equal => '=',
+            ComparisonOperator::Less => '<',
+            ComparisonOperator::LessEqual => '≤',
+            ComparisonOperator::Greater => '>',
+            ComparisonOperator::GreaterEqual => '≥',
+        })
+    }
+}
+
 impl Display for TypeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            TypeError::CannotCompare(a, b) => write!(f, "cannot compare {a} to {b}"),
+            TypeError::CannotCompareTypes(a, b) => write!(f, "cannot compare {a} to {b}"),
+            TypeError::CannotCompareOperator(ty, op) => {
+                write!(f, "cannot compare {} using '{op}'", ty.plural())
+            }
             TypeError::JoinMismatch(a, b) => write!(f, "cannot join {a} and {b}"),
             TypeError::ListComprehensionNonListInput(name, ty) => write!(
                 f,

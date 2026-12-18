@@ -156,7 +156,23 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                 let b_copy = builder.copy(&b);
                 let c = builder.instr2(
                     match op {
-                        ComparisonOperator::Equal => Equal,
+                        ComparisonOperator::Equal => match operands[0].ty {
+                            TcType::Number => Equal,
+                            TcType::Point2 => Equal2,
+                            TcType::Point3 => Equal3,
+                            TcType::Polygon => EqualPolygon,
+                            TcType::Color => EqualColor,
+                            ty @ (TcType::NumberList
+                            | TcType::Point2List
+                            | TcType::Point3List
+                            | TcType::PolygonList
+                            | TcType::ColorList
+                            | TcType::Bool
+                            | TcType::BoolList
+                            | TcType::RandomSeed
+                            | TcType::RandomSeedList
+                            | TcType::EmptyList) => panic!("can't compare {ty}"),
+                        },
                         ComparisonOperator::Less => LessThan,
                         ComparisonOperator::LessEqual => LessThanEqual,
                         ComparisonOperator::Greater => GreaterThan,
@@ -173,8 +189,7 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
             }
 
             let mut result = result.unwrap();
-            builder.swap(&mut result, &mut a);
-            builder.pop(a);
+            builder.swap_pop(&mut result, [a]);
             result
         }
         Expression::Piecewise {
@@ -442,7 +457,7 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                             builder.set_jump_label(loop_jump_if_false, &loop_end);
                             builder.pop(i);
                             builder.pop(count);
-                            builder.swap_pop(&mut result, vec![left, right]);
+                            builder.swap_pop(&mut result, [left, right]);
 
                             result
                         }

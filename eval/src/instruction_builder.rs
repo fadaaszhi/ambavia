@@ -262,6 +262,10 @@ impl InstructionBuilder {
             Equal | LessThan | LessThanEqual | GreaterThan | GreaterThanEqual => {
                 (Type::Number, Type::Number, Type::Bool)
             }
+            Equal2 => (Type::Point2, Type::Point2, Type::Bool),
+            Equal3 => (Type::Point3, Type::Point3, Type::Bool),
+            EqualPolygon => (Type::Polygon, Type::Polygon, Type::Bool),
+            EqualColor => (Type::Color, Type::Color, Type::Bool),
             And => (Type::Bool, Type::Bool, Type::Bool),
             Add2 | Sub2 | Midpoint2 => (Type::Point2, Type::Point2, Type::Point2),
             Add3 | Sub3 | Midpoint3 | Cross => (Type::Point3, Type::Point3, Type::Point3),
@@ -598,19 +602,27 @@ impl InstructionBuilder {
     }
 
     pub fn swap(&mut self, a: &mut Value, b: &mut Value) {
-        assert_eq!(a.ty.size(), 1);
-        assert_eq!(b.ty.size(), 1);
+        assert_eq!(a.ty.size(), b.ty.size());
         self.assert_exists(a, a.ty);
         self.assert_exists(b, b.ty);
         assert_eq!(a.index, self.stack.len() - 1);
-        self.instructions.push(Swap(self.position_from_top(b)));
+        self.instructions.push(match a.ty.size() {
+            1 => Swap,
+            2 => Swap2,
+            3 => Swap3,
+            s => unreachable!("size {s}"),
+        }(self.position_from_top(b)));
         std::mem::swap(&mut a.index, &mut b.index);
         self.stack[a.index] = a.clone_private();
         self.stack[b.index] = b.clone_private();
     }
 
-    pub fn swap_pop(&mut self, s: &mut Value, p: Vec<Value>) {
-        let p_size = p.iter().map(|v| v.ty.size()).sum();
+    pub fn swap_pop<P>(&mut self, s: &mut Value, p: P)
+    where
+        P: AsRef<[Value]> + IntoIterator<Item = Value>,
+        P::IntoIter: DoubleEndedIterator,
+    {
+        let p_size = p.as_ref().iter().map(|v| v.ty.size()).sum();
         self.instructions.push(match s.ty.size() {
             1 => Swap,
             2 => Swap2,

@@ -218,8 +218,9 @@ pub fn analyze_expression_list<'a>(
                     }
                     _ if ty != Type::EmptyList && allowed_kinds == PlotKinds::IMPLICIT => {
                         // (x,y) = (x,y)
+                        // TODO different error message since you can compare them in a piecewise
                         return ExpressionResult::Err(AnalysisError::TypeError(
-                            TypeError::CannotCompare(ty, ty),
+                            TypeError::CannotCompareTypes(ty, ty),
                         ));
                     }
                     Type::Point2 | Type::Point2List => {

@@ -63,6 +63,10 @@ pub enum Instruction {
     Point3,
 
     Equal,
+    Equal2,
+    Equal3,
+    EqualPolygon,
+    EqualColor,
     LessThan,
     LessThanEqual,
     GreaterThan,
@@ -693,6 +697,31 @@ impl<'a, 'i> Vm<'a, 'i> {
                 Instruction::Equal => {
                     let b = self.pop().number();
                     let a = self.pop().number();
+                    self.push(if a == b { 1.0 } else { 0.0 });
+                }
+                Instruction::Equal2 => {
+                    let by = self.pop().number();
+                    let bx = self.pop().number();
+                    let ay = self.pop().number();
+                    let ax = self.pop().number();
+                    self.push(if (ax, ay) == (bx, by) { 1.0 } else { 0.0 });
+                }
+                Instruction::Equal3 | Instruction::EqualColor => {
+                    let bz = self.pop().number();
+                    let by = self.pop().number();
+                    let bx = self.pop().number();
+                    let az = self.pop().number();
+                    let ay = self.pop().number();
+                    let ax = self.pop().number();
+                    self.push(if (ax, ay, az) == (bx, by, bz) {
+                        1.0
+                    } else {
+                        0.0
+                    });
+                }
+                Instruction::EqualPolygon => {
+                    let b = self.pop().list();
+                    let a = self.pop().list();
                     self.push(if a == b { 1.0 } else { 0.0 });
                 }
                 Instruction::LessThan => {

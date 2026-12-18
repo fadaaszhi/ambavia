@@ -33,6 +33,7 @@ pub enum Token<'a> {
     IdentFrag(String),
     Number(String),
     Equal,
+    NotEqual,
     Less,
     LessEqual,
     Greater,
@@ -77,6 +78,7 @@ impl<'a> Token<'a> {
                 Token::Int => r"'\int'",
                 Token::Log => r"'\log'",
                 Token::Equal => "'='",
+                Token::NotEqual => "'≠'",
                 Token::Less => "'<'",
                 Token::LessEqual => "'≤'",
                 Token::Greater => "'>'",
@@ -273,6 +275,8 @@ fn flatten_helper<'a>(
                 "prod" => Some(Token::Prod),
                 "int" => Some(Token::Int),
                 "log" => Some(Token::Log),
+                "ne" => Some(Token::NotEqual),
+                "neq" => Some(Token::NotEqual),
                 "lt" => Some(Token::Less),
                 "le" => Some(Token::LessEqual),
                 "leq" => Some(Token::LessEqual),
@@ -434,6 +438,8 @@ mod tests {
                 CtrlSeq(r"ge"),
                 CtrlSeq(r"leq"),
                 CtrlSeq(r"geq"),
+                CtrlSeq(r"ne"),
+                CtrlSeq(r"neq"),
             ]),
             Ok(vec![
                 Tk::Plus,
@@ -455,6 +461,8 @@ mod tests {
                 Tk::GreaterEqual,
                 Tk::LessEqual,
                 Tk::GreaterEqual,
+                Tk::NotEqual,
+                Tk::NotEqual,
             ])
         );
     }

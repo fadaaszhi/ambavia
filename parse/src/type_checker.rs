@@ -490,7 +490,7 @@ impl TypeChecker {
                 // Ensure only valid operators are used
                 if base != BaseType::Number {
                     for o in operators {
-                        if *o != ComparisonOperator::Equal {
+                        if !matches!(o, ComparisonOperator::Equal | ComparisonOperator::NotEqual) {
                             return Err(TypeError::CannotCompareOperator(ty.as_single(), *o));
                         }
                     }
@@ -1417,6 +1417,7 @@ impl Display for ComparisonOperator {
         use std::fmt::Write;
         f.write_char(match self {
             ComparisonOperator::Equal => '=',
+            ComparisonOperator::NotEqual => '≠',
             ComparisonOperator::Less => '<',
             ComparisonOperator::LessEqual => '≤',
             ComparisonOperator::Greater => '>',

@@ -66,6 +66,11 @@ pub enum Instruction {
     Equal3,
     EqualPolygon,
     EqualColor,
+    NotEqual,
+    NotEqual2,
+    NotEqual3,
+    NotEqualPolygon,
+    NotEqualColor,
     LessThan,
     LessThanEqual,
     GreaterThan,
@@ -722,6 +727,36 @@ impl<'a, 'i> Vm<'a, 'i> {
                     let b = self.pop().list();
                     let a = self.pop().list();
                     self.push(if a == b { 1.0 } else { 0.0 });
+                }
+                Instruction::NotEqual => {
+                    let b = self.pop().number();
+                    let a = self.pop().number();
+                    self.push(if a != b { 1.0 } else { 0.0 });
+                }
+                Instruction::NotEqual2 => {
+                    let by = self.pop().number();
+                    let bx = self.pop().number();
+                    let ay = self.pop().number();
+                    let ax = self.pop().number();
+                    self.push(if (ax, ay) != (bx, by) { 1.0 } else { 0.0 });
+                }
+                Instruction::NotEqual3 | Instruction::NotEqualColor => {
+                    let bz = self.pop().number();
+                    let by = self.pop().number();
+                    let bx = self.pop().number();
+                    let az = self.pop().number();
+                    let ay = self.pop().number();
+                    let ax = self.pop().number();
+                    self.push(if (ax, ay, az) != (bx, by, bz) {
+                        1.0
+                    } else {
+                        0.0
+                    });
+                }
+                Instruction::NotEqualPolygon => {
+                    let b = self.pop().list();
+                    let a = self.pop().list();
+                    self.push(if a != b { 1.0 } else { 0.0 });
                 }
                 Instruction::LessThan => {
                     let b = self.pop().number();

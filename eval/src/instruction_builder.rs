@@ -259,13 +259,13 @@ impl InstructionBuilder {
             Add | Sub | Mul | Div | Pow | Atan2 | RoundWithPrecision | Mod => {
                 (Type::Number, Type::Number, Type::Number)
             }
-            Equal | LessThan | LessThanEqual | GreaterThan | GreaterThanEqual => {
+            Equal | NotEqual | LessThan | LessThanEqual | GreaterThan | GreaterThanEqual => {
                 (Type::Number, Type::Number, Type::Bool)
             }
-            Equal2 => (Type::Point2, Type::Point2, Type::Bool),
-            Equal3 => (Type::Point3, Type::Point3, Type::Bool),
-            EqualPolygon => (Type::Polygon, Type::Polygon, Type::Bool),
-            EqualColor => (Type::Color, Type::Color, Type::Bool),
+            Equal2 | NotEqual2 => (Type::Point2, Type::Point2, Type::Bool),
+            Equal3 | NotEqual3 => (Type::Point3, Type::Point3, Type::Bool),
+            EqualPolygon | NotEqualPolygon => (Type::Polygon, Type::Polygon, Type::Bool),
+            EqualColor | NotEqualColor => (Type::Color, Type::Color, Type::Bool),
             And => (Type::Bool, Type::Bool, Type::Bool),
             Add2 | Sub2 | Midpoint2 => (Type::Point2, Type::Point2, Type::Point2),
             Add3 | Sub3 | Midpoint3 | Cross => (Type::Point3, Type::Point3, Type::Point3),

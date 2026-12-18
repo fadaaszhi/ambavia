@@ -324,6 +324,8 @@ pub enum Node {
     Char {
         ch: char,
         quad: TexturedQuad,
+        /// KaTeX doesn't have a character for '≠' and instead draws it with '=' + '\u{E020}' (slash)
+        quad2: Option<TexturedQuad>,
     },
 }
 
@@ -418,6 +420,7 @@ pub fn new_char(ch: char) -> Node {
     Node::Char {
         ch,
         quad: Default::default(),
+        quad2: None,
     }
 }
 
@@ -530,6 +533,7 @@ pub fn to_latex(tree: &[(Bounds, Node)], allow_operatornames: bool) -> latex_tre
                     'ϵ' => "epsilon",
                     '→' => "to",
                     '∞' => "infty",
+                    '≠' => "ne",
                     '≤' => "le",
                     '≥' => "ge",
                     '⋅' => "cdot",
@@ -624,6 +628,7 @@ impl From<&[LNode<'_>]> for Tree {
                         "epsilon" => 'ϵ',
                         "to" => '→',
                         "infty" => '∞',
+                        "ne" | "neq" => '≠',
                         "lt" => '<',
                         "gt" => '>',
                         "le" | "leq" => '≤',
@@ -637,6 +642,7 @@ impl From<&[LNode<'_>]> for Tree {
                         }
                     },
                     quad: Default::default(),
+                    quad2: None,
                 },
                 LNode::Char(c) => new_char(*c),
             };
@@ -973,10 +979,10 @@ impl Tree {
                         bounds.depth = lower.bounds.bottom() + SUM_PROD_PADDING;
                     }
                 }
-                Node::Char { ch, quad } => {
+                Node::Char { ch, quad, quad2 } => {
                     let (space_before, space_after) = match *ch {
                         '+' | '-' if previous_was_operand => (BINOP_SPACE, BINOP_SPACE),
-                        '*' | '=' | '<' | '>' | '≤' | '≥' | '×' | '÷' | '→' | '⋅' => {
+                        '*' | '=' | '≠' | '<' | '>' | '≤' | '≥' | '×' | '÷' | '→' | '⋅' => {
                             (BINOP_SPACE, BINOP_SPACE)
                         }
                         ',' => (0.0, COMMA_SPACE),
@@ -986,6 +992,7 @@ impl Tree {
                     let c = match *ch {
                         '-' => '−',
                         '\'' => '′',
+                        '≠' => '=', // quad2 for slash
                         c => c,
                     };
                     let font = match c {
@@ -998,6 +1005,12 @@ impl Tree {
                     *quad = get_quad(font, c);
                     quad.position.x += space_before;
                     quad.advance += space_before + space_after;
+                    if *ch == '≠' {
+                        let mut q = get_quad(font, '\u{E020}');
+                        q.position.x += space_before;
+                        q.advance += space_before + space_after; // I don't think this is will be read anywhere
+                        *quad2 = Some(q);
+                    }
                     bounds.width = quad.advance;
                     bounds.height = CHAR_HEIGHT;
                     bounds.depth = CHAR_DEPTH;
@@ -1063,7 +1076,12 @@ impl Tree {
                     upper.make_absolute(position, scale);
                     op_quad.transform(position, scale);
                 }
-                Node::Char { quad, .. } => quad.transform(position, scale),
+                Node::Char { quad, quad2, .. } => {
+                    quad.transform(position, scale);
+                    if let Some(quad2) = quad2 {
+                        quad2.transform(position, scale);
+                    }
+                }
             }
         }
     }

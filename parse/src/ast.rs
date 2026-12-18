@@ -3,6 +3,7 @@ use crate::op::OpName;
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum ComparisonOperator {
     Equal,
+    NotEqual,
     Less,
     LessEqual,
     Greater,

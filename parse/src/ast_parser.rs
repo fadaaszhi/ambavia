@@ -271,6 +271,7 @@ fn parse_args(
 fn get_comparison_op(token: &Token) -> Option<ComparisonOperator> {
     Some(match token {
         Token::Equal => ComparisonOperator::Equal,
+        Token::NotEqual => ComparisonOperator::NotEqual,
         Token::Less => ComparisonOperator::Less,
         Token::LessEqual => ComparisonOperator::LessEqual,
         Token::Greater => ComparisonOperator::Greater,
@@ -766,6 +767,7 @@ fn parse_chained_comparison(
         if !first {
             operators.push(match tokens.peek() {
                 Token::Equal => ComparisonOperator::Equal,
+                Token::NotEqual => ComparisonOperator::NotEqual,
                 Token::Less => ComparisonOperator::Less,
                 Token::LessEqual => ComparisonOperator::LessEqual,
                 Token::Greater => ComparisonOperator::Greater,
@@ -1668,13 +1670,15 @@ mod tests {
             T::Number("3.0".into()),
             T::Less,
             T::Number("5.0".into()),
+            T::NotEqual,
+            T::Number("6.0".into()),
         ];
         let mut tokens = Tokens::new(&tokens, T::EndOfInput);
         assert_eq!(
             parse_chained_comparison(&mut tokens, None),
             Ok(ChainedComparison {
-                operands: vec![Num(1.0), Num(2.0), Num(3.0), Num(5.0)],
-                operators: vec![LessEqual, GreaterEqual, Less]
+                operands: vec![Num(1.0), Num(2.0), Num(3.0), Num(5.0), Num(6.0)],
+                operators: vec![LessEqual, GreaterEqual, Less, NotEqual]
             })
         );
         assert_eq!(tokens.next(), &T::EndOfInput);

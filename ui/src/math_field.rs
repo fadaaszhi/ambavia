@@ -439,6 +439,8 @@ impl Tree {
             ("<=", '≤'),
             (">=", '≥'),
             ("*", '⋅'),
+            ("neq", '≠'),
+            ("!=", '≠'),
         ];
         let previous_text = self[..i + 1]
             .iter()
@@ -872,7 +874,12 @@ impl Tree {
                     upper.render(ctx, transform, draw_quad);
                     op_quad.render(transform, draw_quad);
                 }
-                Char { quad, .. } => quad.render(transform, draw_quad),
+                Char { quad, quad2, .. } => {
+                    quad.render(transform, draw_quad);
+                    if let Some(quad2) = quad2 {
+                        quad2.render(transform, draw_quad);
+                    }
+                }
             }
         }
     }
@@ -2261,7 +2268,24 @@ impl MathField {
                             | '%'
                             | '\''),
                         ) if write => {
-                            let cursor = self.tree.walk_mut(&path).add_char(path, span, c);
+                            // Make it so typing '=/=' turns into '≠'
+                            let cursor = if c == '='
+                                && let Some(&(i, NodeField::FracNum)) = path.last()
+                                && i > 0
+                                && let parent = self.tree.walk_mut(&path[..path.len() - 1])
+                                && let Node::Frac { num, den, .. } = &parent[i].1
+                                && num.nodes.is_empty()
+                                && den.nodes.is_empty()
+                                && let Node::Char { ch, .. } = &mut parent[i - 1].1
+                                && *ch == '='
+                            {
+                                *ch = '≠';
+                                parent.remove(i);
+                                path.pop();
+                                (path, i).into()
+                            } else {
+                                self.tree.walk_mut(&path).add_char(path, span, c)
+                            };
                             self.tree_updated(cursor);
                             response.request_redraw();
                             response.consume_event();

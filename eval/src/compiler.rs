@@ -173,6 +173,23 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                             | TcType::RandomSeedList
                             | TcType::EmptyList) => panic!("can't compare {ty}"),
                         },
+                        ComparisonOperator::NotEqual => match operands[0].ty {
+                            TcType::Number => NotEqual,
+                            TcType::Point2 => NotEqual2,
+                            TcType::Point3 => NotEqual3,
+                            TcType::Polygon => NotEqualPolygon,
+                            TcType::Color => NotEqualColor,
+                            ty @ (TcType::NumberList
+                            | TcType::Point2List
+                            | TcType::Point3List
+                            | TcType::PolygonList
+                            | TcType::ColorList
+                            | TcType::Bool
+                            | TcType::BoolList
+                            | TcType::RandomSeed
+                            | TcType::RandomSeedList
+                            | TcType::EmptyList) => panic!("can't compare {ty}"),
+                        },
                         ComparisonOperator::Less => LessThan,
                         ComparisonOperator::LessEqual => LessThanEqual,
                         ComparisonOperator::Greater => GreaterThan,

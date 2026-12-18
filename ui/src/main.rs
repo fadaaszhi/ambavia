@@ -11,7 +11,6 @@ mod utility;
 
 use std::{
     collections::VecDeque,
-    f64,
     sync::Arc,
     time::{Duration, Instant},
 };

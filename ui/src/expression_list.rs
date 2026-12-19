@@ -1872,6 +1872,18 @@ fn color_to_latex(nodes: &mut Vec<latex_tree::Node>, r: f64, g: f64, b: f64) {
     nodes.push(C(')'));
 }
 
+fn bool_to_latex(nodes: &mut Vec<latex_tree::Node>, x: f64) {
+    use latex_tree::Node::Char as C;
+    match x {
+        0.0 => nodes.extend("false".chars().map(C)),
+        1.0 => nodes.extend("true".chars().map(C)),
+        _ => {
+            nodes.extend("boolError".chars().map(C));
+            number_to_latex(nodes, x);
+        }
+    }
+}
+
 impl OutputUi {
     fn set_slider(
         &mut self,
@@ -5166,14 +5178,16 @@ impl ExpressionList {
                     }
 
                     let builtin_constants = [
-                        ("pi", std::f64::consts::PI),
-                        ("tau", std::f64::consts::TAU),
-                        ("e", std::f64::consts::E),
-                        ("infty", f64::INFINITY),
+                        ("pi", Type::Number, std::f64::consts::PI),
+                        ("tau", Type::Number, std::f64::consts::TAU),
+                        ("e", Type::Number, std::f64::consts::E),
+                        ("infty", Type::Number, f64::INFINITY),
+                        ("true", Type::Bool, 1.0),
+                        ("false", Type::Bool, 0.0),
                     ];
                     let analysis = analyze_expression_list(
                         &list,
-                        &builtin_constants.map(|(name, _)| name),
+                        &builtin_constants.map(|(name, ty, _)| (name, ty)),
                         &properties,
                         false,
                     );
@@ -5196,10 +5210,9 @@ impl ExpressionList {
                                 assignments.iter().map(|&i| &analysis.assignments[i]),
                             ))
                         }),
-                        analysis
-                            .builtin_constants
-                            .values()
-                            .map(|&id| (id, Type::Number)),
+                        builtin_constants
+                            .iter()
+                            .map(|&(name, ty, _)| (analysis.builtin_constants[name], ty)),
                     );
                     let mut functions = function_id_map
                         .into_iter()
@@ -5214,7 +5227,7 @@ impl ExpressionList {
                             .map(|id| var_indices[id]),
                     );
 
-                    for (name, value) in builtin_constants {
+                    for (name, _, value) in builtin_constants {
                         vm.vars[var_indices[&analysis.builtin_constants[name]]] =
                             vm::Value::Number(value);
                     }
@@ -5787,10 +5800,30 @@ impl ExpressionList {
                                                 inner,
                                             });
                                         }
-                                        Type::Bool
-                                        | Type::BoolList
-                                        | Type::RandomSeed
-                                        | Type::RandomSeedList => unreachable!(),
+                                        Type::Bool => {
+                                            bool_to_latex(&mut nodes, vm.vars[v].clone().number())
+                                        }
+                                        Type::BoolList => {
+                                            let a = vm.vars[v].clone().list();
+                                            let mut inner = vec![];
+                                            for (i, x) in a.borrow().as_slice().iter().enumerate() {
+                                                if i < list_limit {
+                                                    if i > 0 {
+                                                        inner.push(C(','));
+                                                    }
+                                                    bool_to_latex(&mut inner, *x);
+                                                } else {
+                                                    inner.extend([C(','), C('.'), C('.'), C('.')]);
+                                                    break;
+                                                }
+                                            }
+                                            nodes.push(Node::DelimitedGroup {
+                                                left: Bracket::Square,
+                                                right: Bracket::Square,
+                                                inner,
+                                            });
+                                        }
+                                        Type::RandomSeed | Type::RandomSeedList => unreachable!(),
                                         Type::EmptyList => nodes.push(Node::DelimitedGroup {
                                             left: Bracket::Square,
                                             right: Bracket::Square,

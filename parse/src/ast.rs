@@ -77,6 +77,5 @@ pub enum Statement {
         parameters: Vec<String>,
         body: Expression,
     },
-    Relation(ChainedComparison),
     Expression(Expression),
 }

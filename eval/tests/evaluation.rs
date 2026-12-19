@@ -18,11 +18,13 @@ enum Value {
     Point3(f64, f64, f64),
     Polygon(Vec<(f64, f64)>),
     Color(f64, f64, f64),
+    Bool(bool),
     NumberList(Vec<f64>),
     Point2List(Vec<(f64, f64)>),
     Point3List(Vec<(f64, f64, f64)>),
     PolygonList(Vec<Vec<(f64, f64)>>),
     ColorList(Vec<(f64, f64, f64)>),
+    BoolList(Vec<bool>),
     EmptyList,
 }
 
@@ -53,6 +55,16 @@ impl PartialEq for Value {
                             && zip(l, r).all(|((lx, ly), (rx, ry))| eq(lx, rx) && eq(ly, ry))
                     })
             }
+            (Self::Color(lr, lg, lb), Self::Color(rr, rg, rb)) => {
+                eq(lr, rr) && eq(lg, rg) && eq(lb, rb)
+            }
+            (Self::ColorList(l), Self::ColorList(r)) => {
+                l.len() == r.len()
+                    && zip(l, r)
+                        .all(|((lr, lg, lb), (rr, rg, rb))| eq(lr, rr) && eq(lg, rg) && eq(lb, rb))
+            }
+            (Self::Bool(l), Self::Bool(r)) => l == r,
+            (Self::BoolList(l), Self::BoolList(r)) => l == r,
             (Self::EmptyList, Self::EmptyList) => true,
             _ => false,
         }
@@ -95,6 +107,12 @@ impl From<(i64, i64, i64)> for Value {
     }
 }
 
+impl From<bool> for Value {
+    fn from(value: bool) -> Self {
+        Value::Bool(value)
+    }
+}
+
 impl<const N: usize> From<&[f64; N]> for Value {
     fn from(value: &[f64; N]) -> Self {
         Value::NumberList(value.into())
@@ -128,6 +146,12 @@ impl<const N: usize> From<&[(f64, f64, f64); N]> for Value {
 impl<const N: usize> From<[(i64, i64, i64); N]> for Value {
     fn from(value: [(i64, i64, i64); N]) -> Self {
         (&value.map(|(x, y, z)| (x as f64, y as f64, z as f64))).into()
+    }
+}
+
+impl<const N: usize> From<[bool; N]> for Value {
+    fn from(value: [bool; N]) -> Self {
+        Value::BoolList(value.into())
     }
 }
 
@@ -234,8 +258,24 @@ fn assert_expression_eq(source: &str, value: Value) {
                     .collect::<Vec<_>>();
                 Value::PolygonList(list)
             }
-
-            Type::Bool | Type::BoolList | Type::RandomSeed | Type::RandomSeedList => unreachable!(),
+            Type::Bool => {
+                let value = vm.vars[v].clone().number();
+                assert!(value == 0.0 || value == 1.0, "{value}");
+                Value::Bool(value == 1.0)
+            }
+            Type::BoolList => {
+                let l = vm.vars[v].clone().list();
+                let list = l
+                    .borrow()
+                    .iter()
+                    .map(|&value| {
+                        assert!(value == 0.0 || value == 1.0, "{value}");
+                        value == 1.0
+                    })
+                    .collect();
+                Value::BoolList(list)
+            }
+            Type::RandomSeed | Type::RandomSeedList => unreachable!(),
             Type::EmptyList => Value::EmptyList,
         },
         value
@@ -333,6 +373,11 @@ const NAN: f64 = f64::NAN;
 #[case(r"(1,2)([])", [(0, 0); 0])]
 #[case(r"i+1\for i=[1...3]", [2, 3, 4])]
 #[case(r"[c.r,c.g,c.b]\with c=\rgb(0/0,260,3.4)", &[NAN, 255.0, 3.4])]
+#[case(r"1=1", true)]
+#[case(r"\{1=0,3=2\}", NAN)]
+#[case(r"\{1=0:5,3=2\}", NAN)]
+#[case(r"\{1=0:[],3=2\}", [false; 0])]
+#[case(r"\{1=0:[],[3]=2\}", [false])]
 fn expression_eq(#[case] expression: &str, #[case] expected: impl Into<Value>) {
     assert_expression_eq(expression, expected.into());
 }

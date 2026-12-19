@@ -13,7 +13,10 @@ use crate::{
         ExpressionIndex, ExpressionListEntry, ExpressionResult as NrEr, Id, NameError, Output,
         PlotKinds, PropertyIndex, RandomSeed, Slider, resolve_names,
     },
-    type_checker::{Assignment, Type, TypeError, type_check, walk_assignment_ids},
+    op::Op,
+    type_checker::{
+        Assignment, Expression, Type, TypeError, TypedExpression, type_check, walk_assignment_ids,
+    },
 };
 
 #[derive(Debug, Copy, Clone, From, Into, PartialEq)]
@@ -37,6 +40,8 @@ pub enum AnalysisError {
     TypeError(TypeError),
     DomainBoundNotANumber(&'static str, Type),
     TodoListPlot,
+    TryAddingEqualSign,
+    Todo(&'static str),
 }
 
 impl Display for AnalysisError {
@@ -48,6 +53,10 @@ impl Display for AnalysisError {
                 write!(f, "domain {bound} must be {}, not {ty}", Type::Number)
             }
             AnalysisError::TodoListPlot => write!(f, "todo: plotting lists is not implemented yet"),
+            AnalysisError::TryAddingEqualSign => {
+                write!(f, "try adding an equal sign to turn this into an equation")
+            }
+            AnalysisError::Todo(feature) => write!(f, "todo: {feature} not implemented yet"),
         }
     }
 }
@@ -84,7 +93,7 @@ pub struct AnalysisResult {
 
 pub fn analyze_expression_list<'a>(
     list: &TiSlice<ExpressionIndex, ExpressionListEntry<'a>>,
-    builtin_constants: &[&str],
+    builtin_constants: &[(&str, Type)],
     properties: &TiSlice<PropertyIndex, (&'a ast::Expression, RandomSeed)>,
     use_v1_9_scoping_rules: bool,
 ) -> AnalysisResult {
@@ -92,15 +101,27 @@ pub fn analyze_expression_list<'a>(
         assignments,
         results,
         freevars,
-        builtin_constants,
+        builtin_constants: builtin_constant_ids,
         properties,
-    } = resolve_names(list, builtin_constants, properties, use_v1_9_scoping_rules);
+    } = resolve_names(
+        list,
+        &builtin_constants.iter().map(|c| c.0).collect::<Vec<_>>(),
+        properties,
+        use_v1_9_scoping_rules,
+    );
     let (assignments, types) = type_check(
         &assignments,
         &freevars,
-        builtin_constants.iter().map(|(_, &id)| (id, Type::Number)),
+        builtin_constants
+            .iter()
+            .map(|&(name, ty)| (builtin_constant_ids[name], ty)),
     );
-    let assignments: TiVec<AssignmentIndex, _> = assignments.into();
+    let mut assignments: TiVec<AssignmentIndex, _> = assignments.into();
+    let mut next_id = Id(0);
+    let id_assignments: HashMap<_, _> = assignments
+        .iter_enumerated()
+        .map(|(i, a)| (a.id, i))
+        .collect();
 
     // We want to find the list of assignments that represent constants in our
     // expression list. We'll do that by finding the assignments that
@@ -113,6 +134,7 @@ pub fn analyze_expression_list<'a>(
         let mut seen = HashSet::new();
         let mut dependencies = HashSet::new();
         _ = walk_assignment_ids(assignment, &mut |id| {
+            next_id.0 = next_id.0.max(id.0 + 1);
             if !seen.contains(&id)
                 && let Some(other) = freevar_dependencies.get(&id)
             {
@@ -184,7 +206,7 @@ pub fn analyze_expression_list<'a>(
             }
             NrEr::Plot {
                 allowed_kinds,
-                value,
+                mut value,
                 parameters,
             } => {
                 let ty = match types[&value].clone() {
@@ -196,32 +218,28 @@ pub fn analyze_expression_list<'a>(
                 // plot kind and received type
                 let kind = match ty {
                     Type::Number | Type::NumberList => {
-                        if allowed_kinds.intersects(
-                            PlotKinds::NORMAL | PlotKinds::INVERSE | PlotKinds::IMPLICIT,
-                        ) {
+                        if allowed_kinds.intersects(PlotKinds::NORMAL | PlotKinds::INVERSE) {
                             if ty.is_list() {
                                 return ExpressionResult::Err(AnalysisError::TodoListPlot);
                             }
                             if allowed_kinds.contains(PlotKinds::NORMAL) {
                                 PlotKind::Normal
-                            } else if allowed_kinds.contains(PlotKinds::INVERSE) {
-                                PlotKind::Inverse
                             } else {
-                                PlotKind::Implicit
+                                PlotKind::Inverse
                             }
+                        } else if allowed_kinds.intersects(PlotKinds::NONE) {
+                            // a=x+y
+                            return ExpressionResult::None;
+                        } else if allowed_kinds.intersects(PlotKinds::IMPLICIT) {
+                            // x+y
+                            // y
+                            return ExpressionResult::Err(AnalysisError::TryAddingEqualSign);
                         } else {
                             // a+2
                             return ExpressionResult::Err(AnalysisError::NameError(
                                 NameError::undefined(parameters.iter().map(|p| freevar_names[p])),
                             ));
                         }
-                    }
-                    _ if ty != Type::EmptyList && allowed_kinds == PlotKinds::IMPLICIT => {
-                        // (x,y) = (x,y)
-                        // TODO different error message since you can compare them in a piecewise
-                        return ExpressionResult::Err(AnalysisError::TypeError(
-                            TypeError::CannotCompareTypes(ty, ty),
-                        ));
                     }
                     Type::Point2 | Type::Point2List => {
                         if allowed_kinds.intersects(PlotKinds::PARAMETRIC) {
@@ -263,15 +281,78 @@ pub fn analyze_expression_list<'a>(
                             ExpressionResult::None
                         };
                     }
-                    Type::Bool | Type::BoolList | Type::RandomSeed | Type::RandomSeedList => {
+                    Type::Bool | Type::BoolList => {
+                        if allowed_kinds.intersects(PlotKinds::IMPLICIT) {
+                            if ty.is_list() {
+                                return ExpressionResult::Err(AnalysisError::TodoListPlot);
+                            }
+                            let assignment = &assignments[id_assignments[&value]];
+                            let Expression::ChainedComparison {
+                                operands,
+                                operators,
+                            } = &assignment.value.e
+                            else {
+                                return ExpressionResult::Err(AnalysisError::Todo(
+                                    "nontrivial implicit structure",
+                                ));
+                            };
+                            let [operator] = &operators[..] else {
+                                return ExpressionResult::Err(AnalysisError::Todo(
+                                    "chained implicit",
+                                ));
+                            };
+                            if *operator != ast::ComparisonOperator::Equal {
+                                return ExpressionResult::Err(AnalysisError::Todo(
+                                    "plotting inequalities",
+                                ));
+                            }
+                            if operands[0].ty != Type::Number || operands[1].ty != Type::Number {
+                                return ExpressionResult::Err(AnalysisError::Todo(
+                                    "non-number inequality",
+                                ));
+                            }
+                            let id = next_id;
+                            next_id.0 += 1;
+                            assignments.push(Assignment {
+                                id,
+                                name: "<implicit plot>".to_string(),
+                                value: TypedExpression {
+                                    ty: Type::Number,
+                                    e: Expression::Op {
+                                        operation: Op::SubNumber,
+                                        args: operands.clone(),
+                                    },
+                                },
+                            });
+                            freevar_dependencies.insert(id, freevar_dependencies[&value].clone());
+                            value = id;
+                            // TODO a=(y=2y) plots x=0 instead of y=0
+                            PlotKind::Implicit
+                        } else {
+                            // y = (x=x)
+                            // TODO need better errors. something like y=(x=x) should
+                            // be a type error ("can't compare number to bool").
+                            // perhaps delay all plot categorization to this file instead
+                            // of partially doing in name resolver? we'd have more context
+                            return ExpressionResult::None;
+                        }
+                    }
+                    _ if ty != Type::EmptyList && allowed_kinds == PlotKinds::IMPLICIT => {
+                        // (x,y) = (x,y)
+                        // TODO different error message since you can compare them in a piecewise
+                        return ExpressionResult::Err(AnalysisError::TypeError(
+                            TypeError::CannotCompareTypes(ty, ty),
+                        ));
+                    }
+                    Type::RandomSeed | Type::RandomSeedList => {
                         unreachable!()
                     }
                     Type::EmptyList => return ExpressionResult::Value(value, ty),
                 };
 
                 // We want to find the assignments necessary to compute this
-                // value that depend on our parameter, since constants that we
-                // depend on have already been computed and we don't want to
+                // value that depend on our parameter(s), since constants that
+                // we depend on have already been computed and we don't want to
                 // unnecessarily compute them again
                 let assignments = if parameters
                     .iter()
@@ -327,7 +408,7 @@ pub fn analyze_expression_list<'a>(
         assignments,
         constants,
         freevars,
-        builtin_constants,
+        builtin_constants: builtin_constant_ids,
         properties,
     }
 }

@@ -66,11 +66,13 @@ pub enum Instruction {
     Equal3,
     EqualPolygon,
     EqualColor,
+    EqualBool,
     NotEqual,
     NotEqual2,
     NotEqual3,
     NotEqualPolygon,
     NotEqualColor,
+    NotEqualBool,
     LessThan,
     LessThanEqual,
     GreaterThan,
@@ -144,32 +146,38 @@ pub enum Instruction {
     Count3,
     CountPolygonList,
     CountColorList,
+    CountBoolList,
     Repeat,
     Repeat2,
     Repeat3,
     RepeatPolygon,
     RepeatColor,
+    RepeatBool,
     RepeatList,
     Repeat2List,
     Repeat3List,
     RepeatPolygonList,
     RepeatColorList,
+    RepeatBoolList,
     Unique,
     Unique2,
     Unique3,
     UniquePolygon,
     UniqueColor,
+    UniqueBool,
     UniquePerm,
     UniquePerm2,
     UniquePerm3,
     UniquePermPolygon,
     UniquePermColor,
+    UniquePermBool,
     Sort,
     SortKey,
     SortKey2,
     SortKey3,
     SortKeyPolygon,
     SortKeyColor,
+    SortKeyBool,
     SortPerm,
     Polygon,
     Vertices,
@@ -186,11 +194,13 @@ pub enum Instruction {
     Push3,
     PushPolygon,
     PushColor,
+    PushBool,
     Concat,
     Concat2,
     Concat3,
     ConcatPolygon,
     ConcatColor,
+    ConcatBool,
 
     And,
     MinInternal,
@@ -199,6 +209,7 @@ pub enum Instruction {
     Index3,
     IndexPolygonList,
     IndexColorList,
+    IndexBoolList,
     UncheckedIndex(usize),
     UncheckedIndex2(usize),
     UncheckedIndex3(usize),
@@ -698,7 +709,7 @@ impl<'a, 'i> Vm<'a, 'i> {
                     // noop
                 }
 
-                Instruction::Equal => {
+                Instruction::Equal | Instruction::EqualBool => {
                     let b = self.pop().number();
                     let a = self.pop().number();
                     self.push(if a == b { 1.0 } else { 0.0 });
@@ -728,7 +739,7 @@ impl<'a, 'i> Vm<'a, 'i> {
                     let a = self.pop().list();
                     self.push(if a == b { 1.0 } else { 0.0 });
                 }
-                Instruction::NotEqual => {
+                Instruction::NotEqual | Instruction::NotEqualBool => {
                     let b = self.pop().number();
                     let a = self.pop().number();
                     self.push(if a != b { 1.0 } else { 0.0 });
@@ -1150,7 +1161,7 @@ impl<'a, 'i> Vm<'a, 'i> {
                     self.push(y / n);
                     self.push(z / n);
                 }
-                Instruction::Count => {
+                Instruction::Count | Instruction::CountBoolList => {
                     let a = self.pop().list();
                     self.push(a.borrow().len() as f64);
                 }
@@ -1166,7 +1177,7 @@ impl<'a, 'i> Vm<'a, 'i> {
                     let a = self.pop().polygon_list();
                     self.push(a.borrow().len() as f64);
                 }
-                Instruction::Repeat => {
+                Instruction::Repeat | Instruction::RepeatBool => {
                     let count = math::round(self.pop().number()).max(0.0) as usize;
                     let value = self.pop().number();
                     self.push(Rc::new(RefCell::new(vec![value; count])));
@@ -1189,7 +1200,7 @@ impl<'a, 'i> Vm<'a, 'i> {
                     let value = self.pop().list();
                     self.push(Rc::new(RefCell::new(vec![value; count])));
                 }
-                Instruction::RepeatList => {
+                Instruction::RepeatList | Instruction::RepeatBoolList => {
                     let counts = self.pop().list();
                     let counts = counts.borrow();
                     let values = self.pop().list();
@@ -1255,7 +1266,7 @@ impl<'a, 'i> Vm<'a, 'i> {
 
                     self.push(Rc::new(RefCell::new(list)));
                 }
-                Instruction::Unique => {
+                Instruction::Unique | Instruction::UniqueBool => {
                     let a = self.pop().list();
                     let mut seen = HashSet::new();
                     self.push(Rc::new(RefCell::new(
@@ -1312,7 +1323,7 @@ impl<'a, 'i> Vm<'a, 'i> {
                             .collect::<Vec<_>>(),
                     )));
                 }
-                Instruction::UniquePerm => {
+                Instruction::UniquePerm | Instruction::UniquePermBool => {
                     let a = self.pop().list();
                     let mut seen = HashSet::new();
                     self.push(Rc::new(RefCell::new(
@@ -1376,7 +1387,7 @@ impl<'a, 'i> Vm<'a, 'i> {
                     a.sort_unstable_by(f64::total_cmp);
                     self.push(Rc::new(RefCell::new(a)));
                 }
-                Instruction::SortKey => {
+                Instruction::SortKey | Instruction::SortKeyBool => {
                     let key = self.pop().list();
                     let key = key.borrow();
                     let list = self.pop().list();
@@ -1530,7 +1541,7 @@ impl<'a, 'i> Vm<'a, 'i> {
                     };
                     self.push(h);
                 }
-                Instruction::Push => {
+                Instruction::Push | Instruction::PushBool => {
                     let b = self.pop().number();
                     let a = Rc::unwrap_or_clone(self.pop().list());
                     a.borrow_mut().push(b);
@@ -1560,7 +1571,8 @@ impl<'a, 'i> Vm<'a, 'i> {
                 Instruction::Concat
                 | Instruction::Concat2
                 | Instruction::Concat3
-                | Instruction::ConcatColor => {
+                | Instruction::ConcatColor
+                | Instruction::ConcatBool => {
                     let b = self.pop().list();
                     let a = Rc::unwrap_or_clone(self.pop().list());
                     a.borrow_mut().extend_from_slice(&b.borrow());
@@ -1631,6 +1643,17 @@ impl<'a, 'i> Vm<'a, 'i> {
                         Rc::clone(&a[b as usize])
                     } else {
                         Rc::new(RefCell::new(vec![]))
+                    });
+                }
+                Instruction::IndexBoolList => {
+                    let b = self.pop().number().floor() - 1.0;
+                    let a = self.pop().list();
+                    let a = a.borrow();
+
+                    self.push(if 0.0 <= b && b < a.len() as f64 {
+                        a[b as usize]
+                    } else {
+                        0.0
                     });
                 }
                 Instruction::UncheckedIndex(index) => {

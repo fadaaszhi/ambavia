@@ -926,6 +926,8 @@ bitflags::bitflags! {
         const PARAMETRIC = 1 << 2;
         /// `f(x, y) = 0`
         const IMPLICIT = 1 << 3;
+        /// Allowed to not plot without erroring
+        const NONE = 1 << 4;
     }
 }
 
@@ -941,7 +943,7 @@ pub enum NameError {
     DuplicateFunctionParameter(String),
     DuplicateListComprehensionInput(String),
     DuplicateWithSubstitution(String),
-    ExpressionWithFreeVariablY,
+    ExpressionWithFreeVariableY,
     FunctionAsVariable(String),
     MultipleDefinitions(String),
     TodoChainedRelation,
@@ -1015,7 +1017,7 @@ impl Display for NameError {
                 f,
                 "a 'with' expression cannot make multiple substitutions for '{name}'"
             ),
-            NameError::ExpressionWithFreeVariablY => {
+            NameError::ExpressionWithFreeVariableY => {
                 write!(f, "try adding 'x=' to the beginning of this equation")
             }
             NameError::FunctionAsVariable(name) => {
@@ -1249,7 +1251,6 @@ fn apply_seed_to_statement(stmt: &Statement, seed: RandomSeed, mut position: u64
             parameters: parameters.clone(),
             body: apply_seed_to_expression(body, seed, &mut position),
         },
-        S::Relation(c) => S::Relation(apply_seed_to_chained_comparison(c, seed, &mut position)),
         S::Expression(expr) => S::Expression(apply_seed_to_expression(expr, seed, &mut position)),
     }
 }
@@ -1296,52 +1297,6 @@ pub struct Output {
     pub freevars: HashMap<String, Id>,
     pub builtin_constants: HashMap<String, Id>,
     pub properties: TiVec<PropertyIndex, Result<Id, NameError>>,
-}
-
-fn resolve_relation(
-    resolver: &mut Resolver,
-    operands: (Result<Vec<Expression>, NameError>, Dependencies),
-    operators: &[ComparisonOperator],
-) -> ExpressionResult {
-    let [operator] = &operators else {
-        return ExpressionResult::Err(NameError::TodoChainedRelation);
-    };
-    if *operator != ast::ComparisonOperator::Equal {
-        return ExpressionResult::Err(NameError::TodoInequality);
-    }
-    let value = operands.0.map(|args| Expression::Op {
-        operation: OpName::Sub,
-        args,
-    });
-    let deps = operands.1;
-    let level = deps.level();
-    assert_eq!(level, Level(0));
-    let id = value.map(|value| resolver.push_assignment("<anonymous>", level, value));
-    let mut freevars = deps
-        .keys()
-        .cloned()
-        .filter(|name| resolver.freevars.contains_key(name))
-        .collect::<Vec<_>>();
-    freevars.sort();
-    match id {
-        Ok(id) => {
-            if matches!(freevars[..], ["x"] | ["y"] | ["x", "y"]) {
-                ExpressionResult::Plot {
-                    allowed_kinds: PlotKinds::IMPLICIT,
-                    value: id,
-                    parameters: vec![
-                        resolver.resolve_variable("x").unwrap(),
-                        resolver.resolve_variable("y").unwrap(),
-                    ],
-                }
-            } else if freevars.is_empty() {
-                ExpressionResult::None
-            } else {
-                ExpressionResult::Err(NameError::undefined(freevars))
-            }
-        }
-        Err(e) => ExpressionResult::Err(e),
-    }
 }
 
 pub fn resolve_names<'a>(
@@ -1427,14 +1382,18 @@ pub fn resolve_names<'a>(
                     match (id, slider_id) {
                         (Ok(id), None) => {
                             if name == "x" && freevars.len() <= 1 && freevars != ["x"]
-                                || name != "y" && freevars == ["y"]
+                                || name != "y"
+                                    && !undefinable_names.contains(name.as_str())
+                                    && freevars == ["y"]
                             {
                                 ExpressionResult::Plot {
-                                    allowed_kinds: if freevars == ["y"] {
-                                        PlotKinds::INVERSE
+                                    allowed_kinds: if freevars != ["y"] {
+                                        PlotKinds::PARAMETRIC
+                                    } else if name != "x" {
+                                        PlotKinds::IMPLICIT
                                     } else {
-                                        PlotKinds::INVERSE | PlotKinds::PARAMETRIC
-                                    },
+                                        PlotKinds::empty()
+                                    } | PlotKinds::INVERSE,
                                     value: id,
                                     parameters: freevars
                                         .first()
@@ -1447,11 +1406,13 @@ pub fn resolve_names<'a>(
                                 || name == "y" && freevars.is_empty()
                             {
                                 ExpressionResult::Plot {
-                                    allowed_kinds: if freevars == ["x"] {
-                                        PlotKinds::NORMAL
+                                    allowed_kinds: if freevars != ["x"] {
+                                        PlotKinds::PARAMETRIC
+                                    } else if name != "y" {
+                                        PlotKinds::IMPLICIT
                                     } else {
-                                        PlotKinds::NORMAL | PlotKinds::PARAMETRIC
-                                    },
+                                        PlotKinds::empty()
+                                    } | PlotKinds::NORMAL,
                                     value: id,
                                     parameters: freevars
                                         .first()
@@ -1465,15 +1426,24 @@ pub fn resolve_names<'a>(
                                     resolver.resolve_variable(name).unwrap(),
                                 );
                                 let rhs = Expression::Identifier(id);
-                                let f = Expression::Op {
-                                    operation: OpName::Sub,
-                                    args: vec![lhs, rhs],
+                                let equation = Expression::ChainedComparison {
+                                    operands: vec![lhs, rhs],
+                                    operators: vec![ComparisonOperator::Equal],
                                 };
                                 let value =
-                                    resolver.push_assignment("<implicit plot>", Level(0), f);
+                                    resolver.push_assignment("<implicit plot>", Level(0), equation);
                                 ExpressionResult::Plot {
                                     allowed_kinds: PlotKinds::IMPLICIT,
                                     value,
+                                    parameters: vec![
+                                        resolver.resolve_variable("x").unwrap(),
+                                        resolver.resolve_variable("y").unwrap(),
+                                    ],
+                                }
+                            } else if freevars == ["x", "y"] {
+                                ExpressionResult::Plot {
+                                    allowed_kinds: PlotKinds::IMPLICIT | PlotKinds::NONE,
+                                    value: id,
                                     parameters: vec![
                                         resolver.resolve_variable("x").unwrap(),
                                         resolver.resolve_variable("y").unwrap(),
@@ -1518,7 +1488,7 @@ pub fn resolve_names<'a>(
                     body,
                 } => {
                     if let Some(name) = OpName::from_str(name) {
-                        let operands = resolver.resolve_with_dependencies(
+                        let (operands, deps) = resolver.resolve_with_dependencies(
                             |resolver| {
                                 let lhs = Expression::Op {
                                     operation: name,
@@ -1536,7 +1506,37 @@ pub fn resolve_names<'a>(
                             },
                             None,
                         );
-                        resolve_relation(&mut resolver, operands, &[ComparisonOperator::Equal])
+                        let operands = match operands {
+                            Ok(v) => v,
+                            Err(e) => return ExpressionResult::Err(e),
+                        };
+                        let level = deps.level();
+                        assert_eq!(level, Level(0));
+                        let equality = Expression::ChainedComparison {
+                            operands,
+                            operators: vec![ComparisonOperator::Equal],
+                        };
+                        let value = resolver.push_assignment("<anonymous>", level, equality);
+                        let mut freevars = deps
+                            .keys()
+                            .cloned()
+                            .filter(|name| resolver.freevars.contains_key(name))
+                            .collect::<Vec<_>>();
+                        freevars.sort();
+                        if matches!(freevars[..], ["x"] | ["y"] | ["x", "y"]) {
+                            ExpressionResult::Plot {
+                                allowed_kinds: PlotKinds::IMPLICIT,
+                                value,
+                                parameters: vec![
+                                    resolver.resolve_variable("x").unwrap(),
+                                    resolver.resolve_variable("y").unwrap(),
+                                ],
+                            }
+                        } else if freevars.is_empty() {
+                            ExpressionResult::Value(value)
+                        } else {
+                            ExpressionResult::Err(NameError::undefined(freevars))
+                        }
                     } else if let [parameter] = parameters.as_slice() {
                         let arg = "<anonymous function argument>";
                         let (value, deps) = resolver.resolve_with_dependencies(
@@ -1592,21 +1592,6 @@ pub fn resolve_names<'a>(
                         ExpressionResult::None
                     }
                 }
-                Statement::Relation(ast::ChainedComparison {
-                    operands,
-                    operators,
-                }) => {
-                    let operands = resolver.resolve_with_dependencies(
-                        |resolver| {
-                            operands
-                                .iter()
-                                .map(|e| resolver.resolve_expression(e))
-                                .collect::<Result<_, _>>()
-                        },
-                        None,
-                    );
-                    resolve_relation(&mut resolver, operands, operators)
-                }
                 Statement::Expression(value) => {
                     let (value, deps) = resolver.resolve_expression_with_dependencies(value, None);
                     let level = deps.level();
@@ -1623,16 +1608,26 @@ pub fn resolve_names<'a>(
                         Ok(id) => match freevars[..] {
                             [] => ExpressionResult::Value(id),
                             ["x"] => ExpressionResult::Plot {
-                                allowed_kinds: PlotKinds::NORMAL,
+                                allowed_kinds: PlotKinds::NORMAL | PlotKinds::IMPLICIT,
                                 value: id,
-                                parameters: vec![resolver.freevars["x"]],
+                                parameters: vec![
+                                    resolver.freevars["x"],
+                                    resolver.resolve_variable("y").unwrap(),
+                                ],
                             },
-                            [v] if v != "y" => ExpressionResult::Plot {
+                            ["y"] | ["x", "y"] => ExpressionResult::Plot {
+                                allowed_kinds: PlotKinds::IMPLICIT,
+                                value: id,
+                                parameters: vec![
+                                    resolver.resolve_variable("x").unwrap(),
+                                    resolver.freevars["y"],
+                                ],
+                            },
+                            [v] => ExpressionResult::Plot {
                                 allowed_kinds: PlotKinds::PARAMETRIC,
                                 value: id,
                                 parameters: vec![resolver.freevars[v]],
                             },
-                            ["y"] => ExpressionResult::Err(NameError::ExpressionWithFreeVariablY),
                             _ => ExpressionResult::Err(NameError::undefined(freevars)),
                         },
                         Err(e) => ExpressionResult::Err(e),
@@ -5315,14 +5310,14 @@ mod tests {
                     },
                     // pi = x
                     Assignment {
-                        id: ids.new_id("pi - x"),
+                        id: ids.new_id("pi = x"),
                         name: "<implicit plot>".into(),
-                        value: Expression::Op {
-                            operation: OpName::Sub,
-                            args: vec![
+                        value: Expression::ChainedComparison {
+                            operands: vec![
                                 Expression::Identifier(ids["pi"]),
                                 Expression::Identifier(ids["pi = x RHS"]),
                             ],
+                            operators: vec![ComparisonOperator::Equal],
                         },
                     },
                     // e = x RHS
@@ -5333,14 +5328,14 @@ mod tests {
                     },
                     // e = x
                     Assignment {
-                        id: ids.new_id("e - x"),
+                        id: ids.new_id("e = x"),
                         name: "<implicit plot>".into(),
-                        value: Expression::Op {
-                            operation: OpName::Sub,
-                            args: vec![
+                        value: Expression::ChainedComparison {
+                            operands: vec![
                                 Expression::Identifier(ids.new_id("e")),
                                 Expression::Identifier(ids["e = x RHS"]),
                             ],
+                            operators: vec![ComparisonOperator::Equal],
                         },
                     },
                     // d = x
@@ -5394,18 +5389,18 @@ mod tests {
                     // pi = x
                     ExpressionResult::Plot {
                         allowed_kinds: PlotKinds::IMPLICIT,
-                        value: ids["pi - x"],
+                        value: ids["pi = x"],
                         parameters: vec![ids["x"], ids.new_id("y")],
                     },
                     // e = x
                     ExpressionResult::Plot {
                         allowed_kinds: PlotKinds::IMPLICIT,
-                        value: ids["e - x"],
+                        value: ids["e = x"],
                         parameters: vec![ids["x"], ids["y"]],
                     },
                     // d = x
                     ExpressionResult::Plot {
-                        allowed_kinds: PlotKinds::NORMAL,
+                        allowed_kinds: PlotKinds::NORMAL | PlotKinds::IMPLICIT,
                         value: ids["d"],
                         parameters: vec![ids["x"]],
                     },

@@ -162,12 +162,12 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                             TcType::Point3 => Equal3,
                             TcType::Polygon => EqualPolygon,
                             TcType::Color => EqualColor,
+                            TcType::Bool => EqualBool,
                             ty @ (TcType::NumberList
                             | TcType::Point2List
                             | TcType::Point3List
                             | TcType::PolygonList
                             | TcType::ColorList
-                            | TcType::Bool
                             | TcType::BoolList
                             | TcType::RandomSeed
                             | TcType::RandomSeedList
@@ -179,12 +179,12 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                             TcType::Point3 => NotEqual3,
                             TcType::Polygon => NotEqualPolygon,
                             TcType::Color => NotEqualColor,
+                            TcType::Bool => NotEqualBool,
                             ty @ (TcType::NumberList
                             | TcType::Point2List
                             | TcType::Point3List
                             | TcType::PolygonList
                             | TcType::ColorList
-                            | TcType::Bool
                             | TcType::BoolList
                             | TcType::RandomSeed
                             | TcType::RandomSeedList
@@ -280,13 +280,15 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                 | Op::JoinPoint2
                 | Op::JoinPoint3
                 | Op::JoinPolygon
-                | Op::JoinColor => {
+                | Op::JoinColor
+                | Op::JoinBool => {
                     let (base, push, concat) = match operation {
                         Op::JoinNumber => (IbBaseType::Number, Push, Concat),
                         Op::JoinPoint2 => (IbBaseType::Point2, Push2, Concat2),
                         Op::JoinPoint3 => (IbBaseType::Point3, Push3, Concat3),
                         Op::JoinPolygon => (IbBaseType::Polygon, PushPolygon, ConcatPolygon),
                         Op::JoinColor => (IbBaseType::Color, PushColor, ConcatColor),
+                        Op::JoinBool => (IbBaseType::Bool, PushBool, ConcatBool),
                         _ => unreachable!(),
                     };
                     let first = compile_expression(&args[0], builder);
@@ -367,32 +369,38 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                         Op::CountPoint3 => builder.instr1(Count3, arg()),
                         Op::CountPolygon => builder.instr1(CountPolygonList, arg()),
                         Op::CountColor => builder.instr1(CountColorList, arg()),
+                        Op::CountBool => builder.instr1(CountBoolList, arg()),
                         Op::RepeatNumber => builder.instr2(Repeat, arg(), arg()),
                         Op::RepeatPoint2 => builder.instr2(Repeat2, arg(), arg()),
                         Op::RepeatPoint3 => builder.instr2(Repeat3, arg(), arg()),
                         Op::RepeatPolygon => builder.instr2(RepeatPolygon, arg(), arg()),
                         Op::RepeatColor => builder.instr2(RepeatColor, arg(), arg()),
+                        Op::RepeatBool => builder.instr2(RepeatBool, arg(), arg()),
                         Op::RepeatNumberList => builder.instr2(RepeatList, arg(), arg()),
                         Op::RepeatPoint2List => builder.instr2(Repeat2List, arg(), arg()),
                         Op::RepeatPoint3List => builder.instr2(Repeat3List, arg(), arg()),
                         Op::RepeatPolygonList => builder.instr2(RepeatPolygonList, arg(), arg()),
                         Op::RepeatColorList => builder.instr2(RepeatColorList, arg(), arg()),
+                        Op::RepeatBoolList => builder.instr2(RepeatBoolList, arg(), arg()),
                         Op::UniqueNumber => builder.instr1(Unique, arg()),
                         Op::UniquePoint2 => builder.instr1(Unique2, arg()),
                         Op::UniquePoint3 => builder.instr1(Unique3, arg()),
                         Op::UniquePolygon => builder.instr1(UniquePolygon, arg()),
                         Op::UniqueColor => builder.instr1(UniqueColor, arg()),
+                        Op::UniqueBool => builder.instr1(UniqueBool, arg()),
                         Op::UniquePermNumber => builder.instr1(UniquePerm, arg()),
                         Op::UniquePermPoint2 => builder.instr1(UniquePerm2, arg()),
                         Op::UniquePermPoint3 => builder.instr1(UniquePerm3, arg()),
                         Op::UniquePermPolygon => builder.instr1(UniquePermPolygon, arg()),
                         Op::UniquePermColor => builder.instr1(UniquePermColor, arg()),
+                        Op::UniquePermBool => builder.instr1(UniquePermBool, arg()),
                         Op::Sort => builder.instr1(Sort, arg()),
                         Op::SortKeyNumber => builder.instr2(SortKey, arg(), arg()),
                         Op::SortKeyPoint2 => builder.instr2(SortKey2, arg(), arg()),
                         Op::SortKeyPoint3 => builder.instr2(SortKey3, arg(), arg()),
                         Op::SortKeyPolygon => builder.instr2(SortKeyPolygon, arg(), arg()),
                         Op::SortKeyColor => builder.instr2(SortKeyColor, arg(), arg()),
+                        Op::SortKeyBool => builder.instr2(SortKeyBool, arg(), arg()),
                         Op::SortPerm => builder.instr1(SortPerm, arg()),
                         Op::Polygon => builder.instr1(Polygon, arg()),
                         Op::Vertices => builder.instr1(Vertices, arg()),
@@ -423,6 +431,7 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                         Op::IndexPoint3List => builder.instr2(Index3, arg(), arg()),
                         Op::IndexPolygonList => builder.instr2(IndexPolygonList, arg(), arg()),
                         Op::IndexColorList => builder.instr2(IndexColorList, arg(), arg()),
+                        Op::IndexBoolList => builder.instr2(IndexBoolList, arg(), arg()),
                         Op::NegNumber => builder.instr1(Neg, arg()),
                         Op::NegPoint2 => builder.instr1(Neg2, arg()),
                         Op::NegPoint3 => builder.instr1(Neg3, arg()),
@@ -442,7 +451,8 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                         | Op::FilterPoint2List
                         | Op::FilterPoint3List
                         | Op::FilterPolygonList
-                        | Op::FilterColorList => {
+                        | Op::FilterColorList
+                        | Op::FilterBoolList => {
                             let mut result = builder.build_list(tc_list_to_ib_base(*ty), vec![]);
                             let (left, right) = (arg(), arg());
                             let left_count = builder.count_specific(&left);
@@ -505,7 +515,8 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                         | Op::JoinPoint2
                         | Op::JoinPoint3
                         | Op::JoinPolygon
-                        | Op::JoinColor => {
+                        | Op::JoinColor
+                        | Op::JoinBool => {
                             unreachable!()
                         }
                     }
@@ -650,10 +661,15 @@ mod tests {
                 builder.instr3(Rgb, r, g, b)
             }
             TcType::ColorList => builder.build_list(IbBaseType::Color, vec![]),
+            TcType::Bool => {
+                let one = builder.load_const(1.0);
+                let two = builder.load_const(2.0);
+                builder.instr2(Equal, one, two)
+            }
+            TcType::BoolList => builder.build_list(IbBaseType::Bool, vec![]),
             TcType::RandomSeed => builder.load_const_u64(0),
             TcType::RandomSeedList => builder.build_list(IbBaseType::U64, vec![]),
             TcType::EmptyList => panic!("why"),
-            TcType::Bool | TcType::BoolList => panic!("bruh"),
         };
         builder.store(name, v);
     }

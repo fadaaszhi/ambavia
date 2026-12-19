@@ -11,6 +11,7 @@ pub use crate::name_resolver::{ComparisonOperator, SumProdKind};
 use crate::{
     name_resolver::{self as nr, Id, Slider},
     op::{Op, OpError, SigSatisfies},
+    type_checker::TypeError::PiecewiseConditionNotBool,
 };
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -156,7 +157,7 @@ impl std::fmt::Display for Type {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct TypedExpression {
     pub ty: Type,
     pub e: Expression,
@@ -166,7 +167,7 @@ fn te(ty: Type, e: Expression) -> TypedExpression {
     TypedExpression { ty, e }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Expression {
     Number(f64),
     RandomSeed(u64),
@@ -213,14 +214,14 @@ pub enum Expression {
     Body(Body),
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Assignment {
     pub id: Id,
     pub name: String,
     pub value: TypedExpression,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Body {
     pub assignments: Vec<Assignment>,
     pub value: Box<TypedExpression>,
@@ -541,7 +542,12 @@ impl TypeChecker {
                 alternate,
             } => {
                 let t = self.check_expression(test)?;
-                assert_eq!(t.ty.base(), B::Bool);
+                if t.ty == Type::EmptyList {
+                    todo!("empty list condition in piecewise")
+                }
+                if t.ty.base() != B::Bool {
+                    return Err(PiecewiseConditionNotBool(t.ty));
+                }
                 let mut c = self.check_expression(consequent)?;
                 let mut a = alternate
                     .as_ref()
@@ -605,6 +611,41 @@ impl TypeChecker {
                     (true, false) => c = te(Type::list_of(a.ty.base()), Expression::List(vec![])),
                     (false, true) => a = te(Type::list_of(c.ty.base()), Expression::List(vec![])),
                     (false, false) => (),
+                }
+
+                // turn {test: nonBool, bool} into {test: nonBool, {bool: 1, NaN}}
+                if a.ty.base() == B::Bool && c.ty.base() != B::Bool {
+                    // TODO this should be restriction type
+                    let consequent = Box::new(te(Type::Number, Expression::Number(1.0)));
+                    let alternate = Box::new(te(Type::Number, Expression::Number(f64::NAN)));
+                    a = if a.ty.is_list() {
+                        let t = self.create_assignment(a);
+                        let body = Box::new(te(
+                            Type::Number,
+                            Expression::Piecewise {
+                                test: Box::new(te(Type::Bool, Expression::Identifier(t.id))),
+                                consequent,
+                                alternate,
+                            },
+                        ));
+                        te(
+                            Type::NumberList,
+                            Expression::Broadcast {
+                                scalars: vec![],
+                                vectors: vec![t],
+                                body,
+                            },
+                        )
+                    } else {
+                        te(
+                            Type::Number,
+                            Expression::Piecewise {
+                                test: Box::new(a),
+                                consequent,
+                                alternate,
+                            },
+                        )
+                    };
                 }
 
                 if a.ty.base() != c.ty.base() {
@@ -798,7 +839,8 @@ impl TypeChecker {
                                 B::Point3 => (Op::CountPoint3, Op::IndexPoint3List),
                                 B::Polygon => (Op::CountPolygon, Op::IndexPolygonList),
                                 B::Color => (Op::CountColor, Op::IndexColorList),
-                                B::Bool | B::RandomSeed => return no_overload_err(types),
+                                B::Bool => (Op::CountBool, Op::IndexBoolList),
+                                B::RandomSeed => return no_overload_err(types),
                                 B::Empty => {
                                     return Ok(te(Type::Number, Expression::Number(f64::NAN)));
                                 }
@@ -876,7 +918,8 @@ impl TypeChecker {
                                 B::Point3 => (Op::CountPoint3, Op::IndexPoint3List),
                                 B::Polygon => (Op::CountPolygon, Op::IndexPolygonList),
                                 B::Color => (Op::CountColor, Op::IndexColorList),
-                                B::Bool | B::RandomSeed => return no_overload_err(types),
+                                B::Bool => (Op::CountBool, Op::IndexBoolList),
+                                B::RandomSeed => return no_overload_err(types),
                                 B::Empty => {
                                     return Ok(te(
                                         Type::NumberList,
@@ -988,7 +1031,8 @@ impl TypeChecker {
                                 B::Point3 => (Op::CountPoint3, Op::IndexPoint3List),
                                 B::Polygon => (Op::CountPolygon, Op::IndexPolygonList),
                                 B::Color => (Op::CountColor, Op::IndexColorList),
-                                B::Bool | B::RandomSeed => return no_overload_err(types),
+                                B::Bool => (Op::CountBool, Op::IndexBoolList),
+                                B::RandomSeed => return no_overload_err(types),
                                 B::Empty => {
                                     return Ok(te(Type::EmptyList, Expression::List(vec![])));
                                 }
@@ -1082,7 +1126,7 @@ impl TypeChecker {
                                     B::Point3 => Op::JoinPoint3,
                                     B::Polygon => Op::JoinPolygon,
                                     B::Color => Op::JoinColor,
-                                    B::Bool => panic!("can't join() bools"),
+                                    B::Bool => Op::JoinBool,
                                     B::RandomSeed => panic!("can't join() seeds"),
                                     B::Empty => unreachable!("empty list join early exit"),
                                 },
@@ -1400,6 +1444,7 @@ pub enum TypeError {
     ListOfList(Type),
     MixedListElementTypes,
     NonArithmeticRange,
+    PiecewiseConditionNotBool(Type),
     PiecewiseBranchMismatch(Type, Type),
     OpError(OpError),
     SliderFieldNotANumber(&'static str, Type),
@@ -1443,6 +1488,9 @@ impl Display for TypeError {
                 write!(f, "all elements of a list must have the same type")
             }
             TypeError::NonArithmeticRange => write!(f, "ranges must be arithmetic sequences"),
+            TypeError::PiecewiseConditionNotBool(ty) => {
+                write!(f, "piecewise condition must be {}, not {ty}", Type::Bool)
+            }
             TypeError::PiecewiseBranchMismatch(a, b) => write!(
                 f,
                 "cannot use {a} and {b} as the branches in a piecewise, every branch must have the same type"

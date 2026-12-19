@@ -202,31 +202,31 @@ fn parse_assignment(tokens: &mut Tokens, min_bp: u8) -> Result<(String, Expressi
     Ok((identifier, expression))
 }
 
-const FOR_PRECEDENCE: (u8, u8) = (1, 2);
-const WITH_PRECEDENCE: (u8, u8) = (3, 4);
+const FOR_PRECEDENCE: (u8, u8) = (3, 4);
+const WITH_PRECEDENCE: (u8, u8) = (5, 6);
 
 fn get_prefix_op(token: &Token) -> Option<(OpName, (), u8)> {
     Some(match token {
-        Token::Minus => (OpName::Neg, (), 7),
+        Token::Minus => (OpName::Neg, (), 9),
         _ => return None,
     })
 }
 
 fn get_postfix_op(token: &Token) -> Option<(OpName, u8, ())> {
     Some(match token {
-        Token::Exclamation => (OpName::Fac, 11, ()),
+        Token::Exclamation => (OpName::Fac, 13, ()),
         _ => return None,
     })
 }
 
 fn get_infix_op(token: &Token) -> Option<(OpName, u8, u8)> {
     Some(match token {
-        Token::Plus => (OpName::Add, 5, 6),
-        Token::Minus => (OpName::Sub, 5, 6),
-        Token::Asterisk => (OpName::Mul, 9, 10),
-        Token::Div => (OpName::Div, 9, 10),
-        Token::Cdot => (OpName::Dot, 9, 10),
-        Token::Times => (OpName::Cross, 9, 10),
+        Token::Plus => (OpName::Add, 7, 8),
+        Token::Minus => (OpName::Sub, 7, 8),
+        Token::Asterisk => (OpName::Mul, 11, 12),
+        Token::Div => (OpName::Div, 11, 12),
+        Token::Cdot => (OpName::Dot, 11, 12),
+        Token::Times => (OpName::Cross, 11, 12),
         _ => return None,
     })
 }
@@ -268,8 +268,8 @@ fn parse_args(
     Ok(args)
 }
 
-fn get_comparison_op(token: &Token) -> Option<ComparisonOperator> {
-    Some(match token {
+fn get_comparison_op(token: &Token) -> Option<(ComparisonOperator, u8, u8)> {
+    let op = match token {
         Token::Equal => ComparisonOperator::Equal,
         Token::NotEqual => ComparisonOperator::NotEqual,
         Token::Less => ComparisonOperator::Less,
@@ -277,7 +277,8 @@ fn get_comparison_op(token: &Token) -> Option<ComparisonOperator> {
         Token::Greater => ComparisonOperator::Greater,
         Token::GreaterEqual => ComparisonOperator::GreaterEqual,
         _ => return None,
-    })
+    };
+    Some((op, 1, 2))
 }
 
 fn parse_list(tokens: &mut Tokens, as_index: bool) -> Result<Expression, String> {
@@ -294,20 +295,12 @@ fn parse_list(tokens: &mut Tokens, as_index: bool) -> Result<Expression, String>
                 break;
             }
         }
-        list.push(parse_expression(tokens, FOR_PRECEDENCE.0 + 1)?);
+        list.push(parse_expression(tokens, 0)?);
+        if first && matches!(list.first(), Some(Expression::For { .. })) {
+            tokens.expect(Token::RBracket)?;
+            return Ok(list.pop().unwrap());
+        }
         first = false;
-    }
-
-    if as_index && list.len() == 1 && get_comparison_op(tokens.peek()).is_some() {
-        let chain = parse_chained_comparison(tokens, list.pop())?;
-        tokens.expect(Token::RBracket)?;
-        return Ok(Expression::ChainedComparison(chain));
-    }
-
-    if list.len() == 1 && tokens.peek() == &Token::For {
-        let list_comp = parse_list_comprehension(tokens, list.pop().unwrap(), FOR_PRECEDENCE.1)?;
-        tokens.expect(Token::RBracket)?;
-        return Ok(list_comp);
     }
 
     if tokens.peek() == &Token::Ellipsis {
@@ -380,11 +373,11 @@ fn parse_list_comprehension(
     })
 }
 
-fn parse_piecewise_case(tokens: &mut Tokens, first: Expression) -> Result<Expression, String> {
-    let test = Box::new(Expression::ChainedComparison(parse_chained_comparison(
-        tokens,
-        Some(first),
-    )?));
+fn parse_piecewise(tokens: &mut Tokens, test: Option<Expression>) -> Result<Expression, String> {
+    let test = Box::new(match test {
+        Some(test) => test,
+        _ => parse_expression(tokens, 0)?,
+    });
     let consequent = Box::new(if tokens.peek() == &Token::Colon {
         tokens.next();
         parse_expression(tokens, 0)?
@@ -394,8 +387,8 @@ fn parse_piecewise_case(tokens: &mut Tokens, first: Expression) -> Result<Expres
     let alternate = if tokens.peek() == &Token::Comma {
         tokens.next();
         let mut expr = parse_expression(tokens, 0)?;
-        if get_comparison_op(tokens.peek()).is_some() {
-            expr = parse_piecewise_case(tokens, expr)?
+        if matches!(tokens.peek(), Token::Comma | Token::Colon) {
+            expr = parse_piecewise(tokens, Some(expr))?;
         }
         Some(Box::new(expr))
     } else {
@@ -517,8 +510,7 @@ fn parse_expression(tokens: &mut Tokens, min_bp: u8) -> Result<Expression, Strin
                     let piecewise = if tokens.peek() == &Token::RBrace {
                         Expression::Number(1.0)
                     } else {
-                        let first = parse_expression(tokens, 0)?;
-                        parse_piecewise_case(tokens, first)?
+                        parse_piecewise(tokens, None)?
                     };
                     tokens.expect(Token::RBrace)?;
                     piecewise
@@ -592,6 +584,27 @@ fn parse_expression(tokens: &mut Tokens, min_bp: u8) -> Result<Expression, Strin
             continue;
         } else if let Some(info) = get_infix_op(tokens.peek()) {
             (info, false)
+        } else if let Some((_op, l_bp, _r_bp)) = get_comparison_op(tokens.peek()) {
+            if l_bp < min_bp {
+                break;
+            }
+
+            let mut operands = vec![left];
+            let mut operators = vec![];
+
+            while let Some((op, _l_bp, r_bp)) = get_comparison_op(tokens.peek()) {
+                tokens.next();
+                operators.push(op);
+                operands.push(parse_expression(tokens, r_bp)?);
+            }
+
+            assert!(!operators.is_empty());
+            assert_eq!(operands.len(), operators.len() + 1);
+            left = Expression::ChainedComparison(ChainedComparison {
+                operands,
+                operators,
+            });
+            continue;
         } else {
             match tokens.peek() {
                 Token::SubSup { sub, sup } => {
@@ -750,52 +763,6 @@ fn parse_expression(tokens: &mut Tokens, min_bp: u8) -> Result<Expression, Strin
     Ok(left)
 }
 
-fn parse_chained_comparison(
-    tokens: &mut Tokens,
-    first_expression: Option<Expression>,
-) -> Result<ChainedComparison, String> {
-    let mut operands = vec![];
-    let mut operators = vec![];
-    let mut first = true;
-
-    if let Some(first_expression) = first_expression {
-        first = false;
-        operands.push(first_expression);
-    }
-
-    loop {
-        if !first {
-            operators.push(match tokens.peek() {
-                Token::Equal => ComparisonOperator::Equal,
-                Token::NotEqual => ComparisonOperator::NotEqual,
-                Token::Less => ComparisonOperator::Less,
-                Token::LessEqual => ComparisonOperator::LessEqual,
-                Token::Greater => ComparisonOperator::Greater,
-                Token::GreaterEqual => ComparisonOperator::GreaterEqual,
-                other => {
-                    if operators.is_empty() {
-                        return Err(format!(
-                            "expected comparison, found {}",
-                            other.to_small_string()
-                        ));
-                    }
-                    break;
-                }
-            });
-            tokens.next();
-        }
-        first = false;
-        operands.push(parse_expression(tokens, 0)?);
-    }
-
-    assert!(!operators.is_empty());
-    assert_eq!(operands.len(), operators.len() + 1);
-    Ok(ChainedComparison {
-        operands,
-        operators,
-    })
-}
-
 pub fn parse_standalone_expression(nodes: &[Node]) -> Result<Expression, String> {
     let tokens = flatten(nodes)?;
     let mut tokens = Tokens::new(&tokens, Token::EndOfInput);
@@ -813,15 +780,12 @@ pub fn parse_statement(nodes: &[Node]) -> Result<Statement, String> {
 }
 
 fn parse_statement_from_tokens(tokens: &mut Tokens) -> Result<Statement, String> {
-    let expression = parse_expression(tokens, 0)?;
+    let mut expression = parse_expression(tokens, 0)?;
 
-    if get_comparison_op(tokens.peek()).is_none() {
-        return Ok(Statement::Expression(expression));
-    }
-
-    let mut chain = parse_chained_comparison(tokens, Some(expression))?;
-
-    if chain.operators.len() == 1 && chain.operators[0] == ComparisonOperator::Equal {
+    if let Expression::ChainedComparison(chain) = &mut expression
+        && chain.operators.len() == 1
+        && chain.operators[0] == ComparisonOperator::Equal
+    {
         match &chain.operands[0] {
             Expression::Identifier(name) => {
                 return Ok(Statement::Assignment {
@@ -849,7 +813,7 @@ fn parse_statement_from_tokens(tokens: &mut Tokens) -> Result<Statement, String>
         }
     }
 
-    Ok(Statement::Relation(chain))
+    Ok(Statement::Expression(expression))
 }
 
 #[cfg(test)]
@@ -867,6 +831,10 @@ mod tests {
     use SumProdKind::*;
     use Token as T;
     use pretty_assertions::assert_eq;
+
+    fn bx<T>(x: T) -> Box<T> {
+        x.into()
+    }
 
     #[test]
     fn number() {
@@ -1675,31 +1643,13 @@ mod tests {
         ];
         let mut tokens = Tokens::new(&tokens, T::EndOfInput);
         assert_eq!(
-            parse_chained_comparison(&mut tokens, None),
-            Ok(ChainedComparison {
+            parse_expression(&mut tokens, 0),
+            Ok(Expression::ChainedComparison(ChainedComparison {
                 operands: vec![Num(1.0), Num(2.0), Num(3.0), Num(5.0), Num(6.0)],
                 operators: vec![LessEqual, GreaterEqual, Less, NotEqual]
-            })
+            }))
         );
         assert_eq!(tokens.next(), &T::EndOfInput);
-
-        let tokens = [T::Equal, T::Number("2.0".into())];
-        let mut tokens = Tokens::new(&tokens, T::EndOfInput);
-        assert_eq!(
-            parse_chained_comparison(&mut tokens, Some(Num(1.0))),
-            Ok(ChainedComparison {
-                operands: vec![Num(1.0), Num(2.0)],
-                operators: vec![Equal]
-            })
-        );
-        assert_eq!(tokens.next(), &T::EndOfInput);
-
-        let tokens = [T::Number("2.0".into())];
-        let mut tokens = Tokens::new(&tokens, T::EndOfInput);
-        assert_eq!(
-            parse_chained_comparison(&mut tokens, None),
-            Err("expected comparison, found end of input".into())
-        );
     }
 
     #[test]
@@ -1736,7 +1686,12 @@ mod tests {
         let mut tokens = Tokens::new(&tokens, T::EndOfInput);
         assert_eq!(
             parse_expression(&mut tokens, 0),
-            Err("expected ']', found '≤'".into())
+            Ok(List(vec![Expression::ChainedComparison(
+                ChainedComparison {
+                    operands: vec![Num(1.0), Num(2.0)],
+                    operators: vec![LessEqual]
+                }
+            )]))
         );
     }
 
@@ -1747,11 +1702,15 @@ mod tests {
         assert_eq!(parse_expression(&mut tokens, 0), Ok(Num(1.0)));
         assert_eq!(tokens.next(), &T::EndOfInput);
 
-        let tokens = [T::LBrace, T::Number("5".into()), T::RBrace];
+        let tokens = [T::LBrace, T::IdentFrag("a".into()), T::RBrace];
         let mut tokens = Tokens::new(&tokens, T::EndOfInput);
         assert_eq!(
             parse_expression(&mut tokens, 0),
-            Err("expected comparison, found '}'".into())
+            Ok(Piecewise {
+                test: bx(Id("a".into())),
+                consequent: bx(Num(1.0)),
+                alternate: None
+            })
         );
 
         let tokens = [
@@ -2083,7 +2042,7 @@ mod tests {
         let mut tokens = Tokens::new(&tokens, T::EndOfInput);
         assert_eq!(
             parse_expression(&mut tokens, 0),
-            Err(r"expected end of group, found '='".into())
+            Err(r"expected expression, found end of group".into())
         );
 
         let tokens = [
@@ -2332,16 +2291,18 @@ mod tests {
         let mut tokens = Tokens::new(&tokens, T::EndOfInput);
         assert_eq!(
             parse_statement_from_tokens(&mut tokens),
-            Ok(Ele::Relation(ChainedComparison {
-                operands: vec![
-                    CallMull {
-                        callee: "f_{4}".into(),
-                        args: vec![Id("x".into()), Id("y".into())],
-                    },
-                    binary(Mul, binary(Pow, Id("x".into()), Num(2.0),), Id("y".into()),),
-                ],
-                operators: vec![Less],
-            })),
+            Ok(Ele::Expression(Expression::ChainedComparison(
+                ChainedComparison {
+                    operands: vec![
+                        CallMull {
+                            callee: "f_{4}".into(),
+                            args: vec![Id("x".into()), Id("y".into())],
+                        },
+                        binary(Mul, binary(Pow, Id("x".into()), Num(2.0),), Id("y".into()),),
+                    ],
+                    operators: vec![Less],
+                }
+            ))),
         );
         assert_eq!(tokens.next(), &T::EndOfInput);
     }
@@ -2380,5 +2341,85 @@ mod tests {
             ))),
         );
         assert_eq!(tokens.next(), &T::EndOfInput);
+    }
+
+    #[test]
+    fn bools_as_exprs() {
+        let tokens = [
+            T::IdentFrag("a".into()),
+            T::Equal,
+            T::LParen,
+            T::Number("3".into()),
+            T::Equal,
+            T::Number("4".into()),
+            T::RParen,
+        ];
+
+        let mut tokens = Tokens::new(&tokens, T::EndOfInput);
+        assert_eq!(
+            parse_statement_from_tokens(&mut tokens),
+            Ok(Ele::Assignment {
+                name: "a".into(),
+                value: Expression::ChainedComparison(ChainedComparison {
+                    operands: vec![Num(3.0), Num(4.0)],
+                    operators: vec![Equal]
+                })
+            }),
+        );
+        tokens.expect(T::EndOfInput).unwrap();
+
+        let tokens = [
+            T::LBrace,
+            T::IdentFrag("a".into()),
+            T::Colon,
+            T::Number("1".into()),
+            T::Comma,
+            T::Number("2".into()),
+            T::RBrace,
+        ];
+
+        let mut tokens = Tokens::new(&tokens, T::EndOfInput);
+        assert_eq!(
+            parse_expression(&mut tokens, 0),
+            Ok(Piecewise {
+                test: bx(Id("a".into())),
+                consequent: bx(Num(1.0)),
+                alternate: Some(bx(Num(2.0))),
+            }),
+        );
+        tokens.expect(T::EndOfInput).unwrap();
+
+        let tokens = [
+            T::LBracket,
+            T::IdentFrag("a".into()),
+            T::Comma,
+            T::Number("1".into()),
+            T::Less,
+            T::Number("2".into()),
+            T::Comma,
+            T::Number("3".into()),
+            T::Greater,
+            T::Number("4".into()),
+            T::Equal,
+            T::Number("5".into()),
+            T::RBracket,
+        ];
+
+        let mut tokens = Tokens::new(&tokens, T::EndOfInput);
+        assert_eq!(
+            parse_expression(&mut tokens, 0),
+            Ok(List(vec![
+                Id("a".into()),
+                Expression::ChainedComparison(ChainedComparison {
+                    operands: vec![Num(1.0), Num(2.0)],
+                    operators: vec![Less]
+                }),
+                Expression::ChainedComparison(ChainedComparison {
+                    operands: vec![Num(3.0), Num(4.0), Num(5.0)],
+                    operators: vec![Greater, Equal]
+                }),
+            ])),
+        );
+        tokens.expect(T::EndOfInput).unwrap();
     }
 }

@@ -328,6 +328,11 @@ pub fn analyze_expression_list<'a>(
                             value = id;
                             // TODO a=(y=2y) plots x=0 instead of y=0
                             PlotKind::Implicit
+                        } else if allowed_kinds.intersects(PlotKinds::PARAMETRIC) {
+                            // a < 2
+                            return ExpressionResult::Err(AnalysisError::NameError(
+                                NameError::undefined(parameters.iter().map(|p| freevar_names[p])),
+                            ));
                         } else {
                             // y = (x=x)
                             // TODO need better errors. something like y=(x=x) should

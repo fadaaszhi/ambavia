@@ -72,6 +72,8 @@ pub enum OpName {
     Cross,
     Point,
     Index,
+    And,
+    Or,
     //
     Ln,
     Exp,
@@ -186,6 +188,8 @@ declare_ops! {
         FilterPolygonList(PgL, BL) -> PgL,
         FilterColorList(CL, BL) -> CL,
         FilterBoolList(BL, BL) -> BL,
+        And(B, B) -> B,
+        Or(B, B) -> B,
 
         // builtins
         Ln(N) -> N,
@@ -334,6 +338,8 @@ impl OpName {
                 FilterColorList,
                 FilterBoolList,
             ],
+            OpName::And => &[And],
+            OpName::Or => &[Or],
             OpName::Ln => &[Ln],
             OpName::Exp => &[Exp],
             OpName::Erf => &[Erf],
@@ -636,6 +642,8 @@ impl OpName {
             OpName::Cross => "multiply",
             OpName::Point => "point",
             OpName::Index => "index",
+            OpName::And => "and",
+            OpName::Or => "or",
             OpName::Ln => "ln",
             OpName::Exp => "exp",
             OpName::Erf => "erf",

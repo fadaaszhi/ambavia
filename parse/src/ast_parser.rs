@@ -202,31 +202,33 @@ fn parse_assignment(tokens: &mut Tokens, min_bp: u8) -> Result<(String, Expressi
     Ok((identifier, expression))
 }
 
-const FOR_PRECEDENCE: (u8, u8) = (3, 4);
-const WITH_PRECEDENCE: (u8, u8) = (5, 6);
+const FOR_PRECEDENCE: (u8, u8) = (7, 8);
+const WITH_PRECEDENCE: (u8, u8) = (9, 10);
 
 fn get_prefix_op(token: &Token) -> Option<(OpName, (), u8)> {
     Some(match token {
-        Token::Minus => (OpName::Neg, (), 9),
+        Token::Minus => (OpName::Neg, (), 13),
         _ => return None,
     })
 }
 
 fn get_postfix_op(token: &Token) -> Option<(OpName, u8, ())> {
     Some(match token {
-        Token::Exclamation => (OpName::Fac, 13, ()),
+        Token::Exclamation => (OpName::Fac, 17, ()),
         _ => return None,
     })
 }
 
 fn get_infix_op(token: &Token) -> Option<(OpName, u8, u8)> {
     Some(match token {
-        Token::Plus => (OpName::Add, 7, 8),
-        Token::Minus => (OpName::Sub, 7, 8),
-        Token::Asterisk => (OpName::Mul, 11, 12),
-        Token::Div => (OpName::Div, 11, 12),
-        Token::Cdot => (OpName::Dot, 11, 12),
-        Token::Times => (OpName::Cross, 11, 12),
+        Token::Or => (OpName::Or, 1, 2),
+        Token::And => (OpName::And, 3, 4),
+        Token::Plus => (OpName::Add, 11, 12),
+        Token::Minus => (OpName::Sub, 11, 12),
+        Token::Asterisk => (OpName::Mul, 15, 16),
+        Token::Div => (OpName::Div, 15, 16),
+        Token::Cdot => (OpName::Dot, 15, 16),
+        Token::Times => (OpName::Cross, 15, 16),
         _ => return None,
     })
 }
@@ -278,7 +280,7 @@ fn get_comparison_op(token: &Token) -> Option<(ComparisonOperator, u8, u8)> {
         Token::GreaterEqual => ComparisonOperator::GreaterEqual,
         _ => return None,
     };
-    Some((op, 1, 2))
+    Some((op, 5, 6))
 }
 
 fn parse_list(tokens: &mut Tokens, as_index: bool) -> Result<Expression, String> {

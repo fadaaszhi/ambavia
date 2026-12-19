@@ -203,6 +203,7 @@ pub enum Instruction {
     ConcatBool,
 
     And,
+    Or,
     MinInternal,
     Index,
     Index2,
@@ -1589,6 +1590,11 @@ impl<'a, 'i> Vm<'a, 'i> {
                     let b = self.pop().number();
                     let a = self.pop().number();
                     self.push(a * b);
+                }
+                Instruction::Or => {
+                    let b = self.pop().number();
+                    let a = self.pop().number();
+                    self.push((a + b).min(1.0));
                 }
                 Instruction::MinInternal => {
                     let b = self.pop().number();

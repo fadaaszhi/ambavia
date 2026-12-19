@@ -432,6 +432,8 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                         Op::IndexPolygonList => builder.instr2(IndexPolygonList, arg(), arg()),
                         Op::IndexColorList => builder.instr2(IndexColorList, arg(), arg()),
                         Op::IndexBoolList => builder.instr2(IndexBoolList, arg(), arg()),
+                        Op::And => builder.instr2(And, arg(), arg()),
+                        Op::Or => builder.instr2(Or, arg(), arg()),
                         Op::NegNumber => builder.instr1(Neg, arg()),
                         Op::NegPoint2 => builder.instr1(Neg2, arg()),
                         Op::NegPoint3 => builder.instr1(Neg3, arg()),

@@ -90,6 +90,7 @@ pub const OPERATORNAMES: &[&str] = &[
     "quartile",
     "quantile",
     "polygon",
+    "or",
     "nPr",
     "nCr",
     "mod",
@@ -150,6 +151,7 @@ pub const OPERATORNAMES: &[&str] = &[
     "arccot",
     "arccosh",
     "arccos",
+    "and",
     "abs",
     "TScore",
 ];
@@ -737,7 +739,6 @@ impl Tree {
                     && zip(name.chars(), &self.nodes[i..]).all(|(c, (_, n))| n.is_char(c))
                 {
                     let add_space_before = i > 0
-                        && !previous_was_operatorname
                         && match &self.nodes[i - 1].1 {
                             Node::BigOp { .. }
                             | Node::Char {
@@ -760,8 +761,10 @@ impl Tree {
 
                         *quad = get_quad(Font::MainRegular, c);
                         if j == 0 && add_space_before {
-                            quad.advance += OPERATORNAME_SPACE;
-                            quad.position.x += OPERATORNAME_SPACE;
+                            let space = if previous_was_operatorname { 0.5 } else { 1.0 }
+                                * OPERATORNAME_SPACE;
+                            quad.advance += space;
+                            quad.position.x += space;
                         }
                         if j == count - 1 && add_space_after {
                             quad.advance += OPERATORNAME_SPACE;

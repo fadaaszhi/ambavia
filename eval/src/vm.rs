@@ -130,6 +130,8 @@ pub enum Instruction {
     Midpoint3,
     Distance2,
     Distance3,
+    All,
+    Any,
     Min,
     Max,
     Median,
@@ -1029,6 +1031,14 @@ impl<'a, 'i> Vm<'a, 'i> {
                     let ay = self.pop().number();
                     let ax = self.pop().number();
                     self.push(math::hypot3(bx - ax, by - ay, bz - az));
+                }
+                Instruction::All => {
+                    let a = self.pop().list();
+                    self.push(if a.borrow().contains(&0.0) { 0.0 } else { 1.0 });
+                }
+                Instruction::Any => {
+                    let a = self.pop().list();
+                    self.push(if a.borrow().contains(&1.0) { 1.0 } else { 0.0 });
                 }
                 Instruction::Min => {
                     let a = self.pop().list();

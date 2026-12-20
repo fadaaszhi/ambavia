@@ -100,6 +100,8 @@ impl OpName {
             "mod" => Mod,
             "midpoint" => Midpoint,
             "distance" => Distance,
+            "all" => All,
+            "any" => Any,
             "min" => Min,
             "max" => Max,
             "median" => Median,

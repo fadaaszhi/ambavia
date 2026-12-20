@@ -151,7 +151,9 @@ pub const OPERATORNAMES: &[&str] = &[
     "arccot",
     "arccosh",
     "arccos",
+    "any",
     "and",
+    "all",
     "abs",
     "TScore",
 ];

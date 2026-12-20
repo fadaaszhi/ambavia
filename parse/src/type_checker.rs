@@ -1246,6 +1246,11 @@ impl TypeChecker {
                     {
                         checked_args[0].ty = Type::NumberList;
                     }
+                    OpName::All | OpName::Any
+                        if checked_args.len() == 1 && checked_args[0].ty == Type::EmptyList =>
+                    {
+                        checked_args[0].ty = Type::BoolList;
+                    }
                     OpName::Min
                     | OpName::Max
                     | OpName::Median

@@ -226,6 +226,7 @@ impl InstructionBuilder {
             Point2X | Point2Y | Hypot2 | Arg => (Type::Point2, Type::Number),
             Point3X | Point3Y | Point3Z | Hypot3 => (Type::Point3, Type::Number),
             ColorR | ColorG | ColorB => (Type::Color, Type::Number),
+            All | Any => (Type::BoolList, Type::Bool),
             Min | Max | Median | Argmin | Argmax | Total | Mean | Count => {
                 (Type::NumberList, Type::Number)
             }

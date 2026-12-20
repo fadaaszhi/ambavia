@@ -353,6 +353,8 @@ fn compile_expression(expression: &TypedExpression, builder: &mut InstructionBui
                         Op::Midpoint3 => builder.instr2(Midpoint3, arg(), arg()),
                         Op::Distance2 => builder.instr2(Distance2, arg(), arg()),
                         Op::Distance3 => builder.instr2(Distance3, arg(), arg()),
+                        Op::All => builder.instr1(All, arg()),
+                        Op::Any => builder.instr1(Any, arg()),
                         Op::Min => builder.instr1(Min, arg()),
                         Op::Max => builder.instr1(Max, arg()),
                         Op::Median => builder.instr1(Median, arg()),

@@ -189,6 +189,12 @@ pub enum Instruction {
     Hash {
         initial: u64,
     },
+    Hash2 {
+        initial: u64,
+    },
+    Hash3 {
+        initial: u64,
+    },
     Push,
     Push2,
     Push3,
@@ -1500,8 +1506,9 @@ impl<'a, 'i> Vm<'a, 'i> {
                     let a = self.pop().u64();
                     self.push(math::hash_mix(a, b))
                 }
-                Instruction::Hash { initial } => {
-                    let a = self.pop();
+                Instruction::Hash { initial }
+                | Instruction::Hash2 { initial }
+                | Instruction::Hash3 { initial } => {
                     let mut h = initial;
                     let bits = |x: f64| {
                         if x.is_nan() {
@@ -1511,35 +1518,44 @@ impl<'a, 'i> Vm<'a, 'i> {
                             (x + 0.0).to_bits()
                         }
                     };
-                    match a {
-                        Value::Number(x) => h = math::hash_mix(h, bits(x)),
-                        Value::List(list) => {
-                            let list = list.borrow();
-                            h = math::hash_mix(h, list.len() as u64);
-                            for x in list.iter() {
-                                h = math::hash_mix(h, bits(*x));
-                            }
-                        }
-                        Value::PolygonList(list) => {
-                            let list = list.borrow();
-                            h = math::hash_mix(h, list.len() as u64);
-                            for list in list.iter() {
+                    let size = match instruction {
+                        Instruction::Hash { .. } => 1,
+                        Instruction::Hash2 { .. } => 2,
+                        Instruction::Hash3 { .. } => 3,
+                        _ => unreachable!(),
+                    };
+                    for _ in 0..size {
+                        let a = self.pop();
+                        match a {
+                            Value::Number(x) => h = math::hash_mix(h, bits(x)),
+                            Value::List(list) => {
                                 let list = list.borrow();
                                 h = math::hash_mix(h, list.len() as u64);
                                 for x in list.iter() {
                                     h = math::hash_mix(h, bits(*x));
                                 }
                             }
-                        }
-                        Value::U64(x) => h = math::hash_mix(h, x),
-                        Value::U64List(list) => {
-                            let list = list.borrow();
-                            h = math::hash_mix(h, list.len() as u64);
-                            for x in list.iter() {
-                                h = math::hash_mix(h, *x);
+                            Value::PolygonList(list) => {
+                                let list = list.borrow();
+                                h = math::hash_mix(h, list.len() as u64);
+                                for list in list.iter() {
+                                    let list = list.borrow();
+                                    h = math::hash_mix(h, list.len() as u64);
+                                    for x in list.iter() {
+                                        h = math::hash_mix(h, bits(*x));
+                                    }
+                                }
                             }
-                        }
-                    };
+                            Value::U64(x) => h = math::hash_mix(h, x),
+                            Value::U64List(list) => {
+                                let list = list.borrow();
+                                h = math::hash_mix(h, list.len() as u64);
+                                for x in list.iter() {
+                                    h = math::hash_mix(h, *x);
+                                }
+                            }
+                        };
+                    }
                     self.push(h);
                 }
                 Instruction::Push | Instruction::PushBool => {

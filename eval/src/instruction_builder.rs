@@ -205,7 +205,12 @@ impl InstructionBuilder {
     pub fn hash(&mut self, v: Value, initial: u64) -> Value {
         let ty = v.ty;
         self.assert_pop(v, ty);
-        self.instructions.push(Hash { initial });
+        self.instructions.push(match ty.size() {
+            1 => Hash { initial },
+            2 => Hash2 { initial },
+            3 => Hash3 { initial },
+            _ => unreachable!(),
+        });
         self.create_and_push_value(Type::U64)
     }
 

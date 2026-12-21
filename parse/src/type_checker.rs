@@ -542,10 +542,7 @@ impl TypeChecker {
                 alternate,
             } => {
                 let t = self.check_expression(test)?;
-                if t.ty == Type::EmptyList {
-                    todo!("empty list condition in piecewise")
-                }
-                if t.ty.base() != B::Bool {
+                if t.ty.base() != B::Bool && t.ty != Type::EmptyList {
                     return Err(PiecewiseConditionNotBool(t.ty));
                 }
                 let mut c = self.check_expression(consequent)?;
@@ -650,6 +647,10 @@ impl TypeChecker {
 
                 if a.ty.base() != c.ty.base() {
                     return Err(TypeError::PiecewiseBranchMismatch(c.ty, a.ty));
+                }
+
+                if t.ty == Type::EmptyList {
+                    return Ok(te(c.ty.as_list(), Expression::List(vec![])));
                 }
 
                 if !t.ty.is_list() && (c.ty.is_list() == a.ty.is_list()) {

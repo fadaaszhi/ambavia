@@ -117,7 +117,12 @@ pub fn analyze_expression_list<'a>(
             .map(|&(name, ty)| (builtin_constant_ids[name], ty)),
     );
     let mut assignments: TiVec<AssignmentIndex, _> = assignments.into();
-    let mut next_id = Id(0);
+    let mut next_id = *freevars
+        .values()
+        .chain(builtin_constant_ids.values())
+        .chain(properties.iter().filter_map(|p| p.as_ref().ok()))
+        .max()
+        .unwrap_or(&Id(0));
     let id_assignments: HashMap<_, _> = assignments
         .iter_enumerated()
         .map(|(i, a)| (a.id, i))
@@ -134,7 +139,7 @@ pub fn analyze_expression_list<'a>(
         let mut seen = HashSet::new();
         let mut dependencies = HashSet::new();
         _ = walk_assignment_ids(assignment, &mut |id| {
-            next_id.0 = next_id.0.max(id.0 + 1);
+            next_id = next_id.max(id);
             if !seen.contains(&id)
                 && let Some(other) = freevar_dependencies.get(&id)
             {
@@ -145,11 +150,12 @@ pub fn analyze_expression_list<'a>(
         });
         freevar_dependencies.insert(assignment.id, dependencies);
     }
+    next_id.0 += 1;
 
-    let constants = assignments
+    let mut constants = assignments
         .iter_enumerated()
         .filter_map(|(i, a)| freevar_dependencies[&a.id].is_empty().then_some(i))
-        .collect();
+        .collect::<Vec<_>>();
 
     let freevar_names = freevars
         .iter()
@@ -313,6 +319,7 @@ pub fn analyze_expression_list<'a>(
                             }
                             let id = next_id;
                             next_id.0 += 1;
+                            let assignment_index = assignments.next_key();
                             assignments.push(Assignment {
                                 id,
                                 name: "<implicit plot>".to_string(),
@@ -324,7 +331,11 @@ pub fn analyze_expression_list<'a>(
                                     },
                                 },
                             });
-                            freevar_dependencies.insert(id, freevar_dependencies[&value].clone());
+                            let freevar_deps = &freevar_dependencies[&value];
+                            if freevar_deps.is_empty() {
+                                constants.push(assignment_index);
+                            }
+                            freevar_dependencies.insert(id, freevar_deps.clone());
                             value = id;
                             // TODO a=(y=2y) plots x=0 instead of y=0
                             PlotKind::Implicit
@@ -408,12 +419,12 @@ pub fn analyze_expression_list<'a>(
         })
         .collect();
 
-    AnalysisResult {
+    dbg!(AnalysisResult {
         results,
         assignments,
         constants,
         freevars,
         builtin_constants: builtin_constant_ids,
         properties,
-    }
+    })
 }

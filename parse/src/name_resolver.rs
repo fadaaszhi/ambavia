@@ -133,7 +133,7 @@ impl OpName {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Id(pub usize);
 
 #[derive(Debug, Copy, Clone, From, Into, PartialEq)]

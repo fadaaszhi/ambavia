@@ -419,12 +419,12 @@ pub fn analyze_expression_list<'a>(
         })
         .collect();
 
-    dbg!(AnalysisResult {
+    AnalysisResult {
         results,
         assignments,
         constants,
         freevars,
         builtin_constants: builtin_constant_ids,
         properties,
-    })
+    }
 }

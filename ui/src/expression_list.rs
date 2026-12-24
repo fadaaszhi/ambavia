@@ -2250,7 +2250,12 @@ impl Default for ExpressionStyle {
             }),
         );
         let mut nodes = vec![];
-        color_to_latex(&mut nodes, color.x, color.y, color.z);
+        color_to_latex(
+            &mut nodes,
+            255.0 * color.x,
+            255.0 * color.y,
+            255.0 * color.z,
+        );
         color_latex.0.set_placeholder(&nodes);
         color_latex.0.min_width = 135.0;
         color_latex.0.max_width = 183.0;
@@ -2297,7 +2302,12 @@ impl ExpressionStyle {
         self.color = color;
         self.color_latex.0.clear();
         let mut nodes = vec![];
-        color_to_latex(&mut nodes, self.color.x, self.color.y, self.color.z);
+        color_to_latex(
+            &mut nodes,
+            255.0 * self.color.x,
+            255.0 * self.color.y,
+            255.0 * self.color.z,
+        );
         self.color_latex.0.set_placeholder(&nodes);
     }
 
